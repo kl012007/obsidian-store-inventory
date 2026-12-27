@@ -35,5 +35,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           npm ci
+          npm test
           npm run build
           gh release create "$VERSION" main.js manifest.json styles.css --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
