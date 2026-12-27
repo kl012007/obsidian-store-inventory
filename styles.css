@@ -1069,3 +1069,22 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { di
   .stinv-parts > div,
   .stinv-meter > div { forced-color-adjust: none; }
 }
+
+.stinv-order .stinv-return-line,
+.is-phone .stinv-order .stinv-return-line { grid-template-columns: minmax(0, 1fr) auto; }
+
+.is-phone .stinv-order .stinv-return-line .stinv-order-name { grid-column: auto; }
+
+.stinv-order-steps button:disabled { opacity: 0.35; }
+
+.stinv-receipt.is-returned .stinv-receipt-lines { opacity: 0.5; }
+
+.stinv-order-sums > div > span:last-child { white-space: nowrap; }
+
+.is-phone .stinv-receipt-head { flex-wrap: wrap; }
+
+.is-phone .stinv-receipt-head > div { flex: 1 0 100%; }
+
+.is-phone .stinv-receipt-head > .stinv-tag { margin-inline-end: auto; }
+
+.is-phone .stinv-receipt-head > div + button { margin-inline-start: auto; }

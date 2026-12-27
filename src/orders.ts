@@ -1,8 +1,9 @@
 import { ItemView, MarkdownRenderChild, Notice, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import type { Store } from "./store";
 import type StorePlugin from "./main";
-import { cents, inPeriod, METHOD, METHODS, numberOf, Order, Period, PERIODS, Report, reportOf, stateOf, sumsOf } from "./order";
+import { cents, inPeriod, keptOf, METHOD, METHODS, numberOf, Order, OrderState, Period, PERIODS, Report, reportOf, shownIn, stateOf, sumsOf } from "./order";
 import { SalesCharts } from "./charts";
+import { ReturnModal } from "./return-modal";
 import { orderHas, ordersFile } from "./order-file";
 import { day, money, showCount } from "./money";
 import { safeName } from "./sync-core";
@@ -14,8 +15,8 @@ export const ORDERS = "stinv-orders";
 const MOST = 200;
 
 const when = (o: Order): string => `${day(o.date.slice(0, 10), locale())}, ${o.date.slice(11)}`;
-const paidWith = (o: Order): string => METHODS.filter((m) => o.payments[m]).map((m) => `${t(METHOD[m])} ${money(o.payments[m] as number, o.currency, locale())}`).join(" + ");
-const tagOf = (state: "paid" | "unpaid" | "cancelled"): string => ({ paid: "", unpaid: t("Not fully paid"), cancelled: t("Cancelled") })[state];
+const paidWith = (o: Order): string => METHODS.filter((m) => keptOf(o, m)).map((m) => `${t(METHOD[m])} ${money(keptOf(o, m), o.currency, locale())}`).join(" + ");
+const tagOf = (o: Order, state: OrderState): string => ({ paid: o.lines.some((l) => l.returned) ? t("Partly returned") : "", unpaid: t("Not fully paid"), returned: t("Returned"), cancelled: t("Cancelled") })[state];
 
 /** The block in the note of an order: what was sold, for how much and how it was paid. */
 export class OrderCard extends MarkdownRenderChild {
@@ -47,7 +48,13 @@ export class OrderCard extends MarkdownRenderChild {
     const name = head.createDiv();
     name.createDiv({ cls: "stinv-card-title", text: t`Order ${numberOf(order)}` });
     name.createDiv({ cls: "stinv-card-facts", text: [when(order), order.customer, order.seller ? t`sold on ${order.seller}` : ""].filter(Boolean).join(" · ") });
-    if (tagOf(state)) head.createSpan({ cls: "stinv-tag is-double", text: tagOf(state) });
+    const tag = tagOf(order, state);
+    if (tag) head.createSpan({ cls: "stinv-tag is-double", text: tag });
+    if (!order.cancelled && order.lines.length) {
+      const back = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("Take something back") } });
+      setIcon(back, "undo-2");
+      back.addEventListener("click", () => new ReturnModal(this.plugin.app, store, this.file, order).open());
+    }
     const edit = head.createEl("button", { cls: "clickable-icon", attr: { "aria-label": t("Change this order") } });
     setIcon(edit, "pencil");
     edit.addEventListener("click", () => this.plugin.openOrder(this.file));
@@ -61,7 +68,7 @@ export class OrderCard extends MarkdownRenderChild {
         void this.plugin.openItem(item);
       });
       else title.createSpan({ text: l.title });
-      const facts = [l.quantity !== 1 ? `${showCount(l.quantity, l.unit, locale())} × ${amount(l.price)}` : "", s.rates.length > 1 && l.vat !== undefined ? `${t("VAT")} ${percent(l.vat)}` : ""].filter(Boolean);
+      const facts = [l.returned ? t`${showCount(l.returned, l.unit, locale())} returned` : "", l.quantity && l.quantity !== 1 ? `${showCount(l.quantity, l.unit, locale())} × ${amount(l.price)}` : "", s.rates.length > 1 && l.vat !== undefined ? `${t("VAT")} ${percent(l.vat)}` : ""].filter(Boolean);
       if (facts.length) title.createDiv({ cls: "stinv-card-facts", text: facts.join(" · ") });
       if (s.rates.length && l.vat === undefined) title.createDiv({ cls: "stinv-card-facts is-wrong", text: t("No VAT rate") });
       row.createDiv({ text: amount(cents(l.price * l.quantity)) });
@@ -75,6 +82,7 @@ export class OrderCard extends MarkdownRenderChild {
     for (const { text, amount: n, kind } of sumRows(s, order.included)) row(text, n, kind ? `is-${kind}` : "");
     for (const m of METHODS) if (order.payments[m]) row(t(METHOD[m]), order.payments[m] as number);
     if (order.change) row(t("Given back"), order.change);
+    for (const r of order.refunds ?? []) if (r.amount) row(t`Refunded on ${day(r.date.slice(0, 10), locale())} (${small(t(METHOD[r.method]))})`, -r.amount);
     if (s.due) row(t("Still to pay"), s.due, "is-wrong");
   }
 }
@@ -209,6 +217,7 @@ export class OrdersView extends ItemView {
     stat(count("orders"), count("orders") === "1" ? t("order") : t("orders"));
     stat(count("count"), count("count") === "1" ? t("item") : t("items"));
     for (const m of METHODS) if (some(m) || m === "cash" || m === "card") stat(sum(m), small(t(METHOD[m])));
+    if (some("refunded")) stat(sum("refunded"), t("refunded"));
     if (some("due")) stat(sum("due"), t("not paid yet"), "is-wrong");
     if (some("vat")) stat(sum("vat"), t("VAT"));
     const unknown = reports.reduce((n, r) => n + r.unknown, 0);
@@ -229,9 +238,10 @@ export class OrdersView extends ItemView {
     const row = this.list.createEl("button", { cls: `stinv-orders-row is-${state}` });
     row.createDiv({ cls: "stinv-orders-time", text: order.date.slice(11) });
     const text = row.createDiv("stinv-search-text");
-    text.createDiv({ cls: "stinv-search-title", text: order.lines.map((l) => (l.quantity !== 1 ? `${showCount(l.quantity, l.unit, locale())} × ${l.title}` : l.title)).join(", ") });
+    text.createDiv({ cls: "stinv-search-title", text: shownIn(order).map((l) => (l.quantity !== 1 ? `${showCount(l.quantity, l.unit, locale())} × ${l.title}` : l.title)).join(", ") });
     text.createDiv({ cls: "stinv-search-meta", text: [paidWith(order), order.customer, order.seller, numberOf(order)].filter(Boolean).join(" · ") });
-    if (tagOf(state)) text.createDiv("stinv-search-tags").createSpan({ cls: "stinv-tag is-double", text: state === "unpaid" ? t`${money(s.due, order.currency, locale())} not paid yet` : tagOf(state) });
+    const tag = tagOf(order, state);
+    if (tag) text.createDiv("stinv-search-tags").createSpan({ cls: "stinv-tag is-double", text: state === "unpaid" ? t`${money(s.due, order.currency, locale())} not paid yet` : tag });
     row.createDiv({ cls: "stinv-orders-total", text: money(s.total, order.currency, locale()) });
     row.addEventListener("click", () => void this.plugin.openItem(file, "tab"));
   }

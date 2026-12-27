@@ -1,8 +1,9 @@
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { idOf } from "../src/item";
-import { clock, inPeriod, numberOf, Order, orderProps, parseRate, readOrder, reportOf, settle, soldIn, stateOf, sumsOf } from "../src/order";
+import { clock, inPeriod, numberOf, Order, orderProps, parseRate, readOrder, refundFor, reportOf, settle, soldIn, stateOf, sumsOf, takeBack, undoReturns } from "../src/order";
 import { ordersFile } from "../src/order-file";
+import { bestSellers, salesOver } from "../src/sales";
 import { splitNote } from "../src/template";
 import { speak } from "../src/words";
 import { Device, Link, wait } from "./device";
@@ -15,7 +16,7 @@ const order = (more: Partial<Order> = {}): Order => ({
 
 describe("what an order adds up to", () => {
   it("knows how a payment was split", () => {
-    expect(sumsOf(order())).toEqual({ net: 500, vat: 0, total: 500, count: 2, paid: 500, due: 0, rates: [] });
+    expect(sumsOf(order())).toEqual({ net: 500, vat: 0, total: 500, count: 2, paid: 500, refunded: 0, due: 0, rates: [] });
     expect(stateOf(order())).toBe("paid");
     expect(stateOf(order({ payments: { cash: 200 } }))).toBe("unpaid");
     expect(sumsOf(order({ payments: { cash: 200 } })).due).toBe(300);
@@ -49,6 +50,54 @@ describe("what an order adds up to", () => {
     const now = new Date(2026, 11, 26, 0, 5);
     expect(clock(now)).toBe("2026-12-26T00:05");
     expect([inPeriod("2026-12-26T00:01", "today", now), inPeriod("2026-12-25T23:59", "today", now), inPeriod("2026-12-20T10:00", "week", now), inPeriod("2026-12-19T10:00", "week", now), inPeriod("2026-11-30T10:00", "month", now), inPeriod("2020-01-01T10:00", "all", now)]).toEqual([true, false, true, false, false, true]);
+  });
+});
+
+describe("something that comes back", () => {
+  const when = "2026-12-28T10:00";
+  const two = order({ lines: [{ item: X, title: "Tea", quantity: 2, price: 250, buy: 100, vat: 10 }, { item: "b", title: "Cup", quantity: 1, price: 100, buy: 40, vat: 20 }], payments: { card: 600 } });
+  it("leaves the order with what was kept, and what was paid for it", () => {
+    expect(refundFor(two, [1, 0])).toBe(250);
+    const some = takeBack(two, [1, 0], "cash", when);
+    expect(some.lines[0]).toMatchObject({ quantity: 1, returned: 1 });
+    expect(some.refunds).toEqual([{ date: when, method: "cash", amount: 250 }]);
+    expect(sumsOf(some)).toMatchObject({ total: 350, paid: 350, refunded: 250, due: 0, count: 2, vat: 39.4 });
+    expect(stateOf(some)).toBe("paid");
+    expect(orderProps(some)).toMatchObject({ items: ["1 × Tea", "1 × Cup"], total: 350, paid: 350, refunded: 250, card: 600, cash: -250, status: "paid" });
+    expect(readOrder(orderProps(some))).toEqual(some);
+    expect([soldIn([some]).get(X), soldIn([some]).get("b")]).toEqual([1, 1]);
+    // The rest, later and to the card.
+    const all = takeBack(some, [9, 1], "card", when);
+    expect(all.lines.map((l) => [l.quantity, l.returned])).toEqual([[0, 2], [0, 1]]);
+    expect(sumsOf(all)).toMatchObject({ total: 0, paid: 0, refunded: 600, due: 0, count: 0, rates: [], profit: 0 });
+    expect([stateOf(all), soldIn([all]).size]).toEqual(["returned", 0]);
+    expect(readOrder(orderProps(all))).toEqual(all);
+    expect(orderProps(all)).toMatchObject({ status: "returned", items: ["2 × Tea", "1 × Cup"], total: 0 });
+    expect(undoReturns(all)).toEqual(two);
+  });
+  it("only gives back what was paid", () => {
+    const open = { ...two, payments: { cash: 400 } };
+    expect(refundFor(open, [1, 0])).toBe(50);
+    expect(sumsOf(takeBack(open, [1, 0], "cash", when))).toMatchObject({ total: 350, paid: 350, due: 0 });
+    expect(refundFor({ ...two, payments: {} }, [1, 0])).toBe(0);
+    expect(sumsOf(takeBack({ ...two, payments: {} }, [1, 0], "cash", when))).toMatchObject({ total: 350, due: 350 });
+    expect(refundFor({ ...two, included: false, payments: { card: 670 } }, [0, 1])).toBe(120);
+  });
+  it("counts weighed things without leftovers of computer arithmetic", () => {
+    const kilo = order({ lines: [{ item: X, title: "Cheese", quantity: 0.3, unit: "kg", price: 400 }], payments: { cash: 120 } });
+    expect(takeBack(kilo, [0.1], "cash", when).lines[0]).toMatchObject({ quantity: 0.2, returned: 0.1 });
+  });
+  it("is left out of what was sold", () => {
+    const all = takeBack(two, [2, 1], "cash", when);
+    const some = takeBack(two, [2, 0], "card", when);
+    expect(reportOf([all, some])[0]).toMatchObject({ orders: 1, count: 1, total: 100, refunded: 1100, card: 700, cash: -600, due: 0 });
+    expect(bestSellers([all, some]).map((s) => [s.item, s.quantity])).toEqual([["b", 1]]);
+    expect(salesOver([all, some], "all", new Date(2026, 11, 28)).slots.reduce((n, s) => n + s.orders, 0)).toBe(1);
+  });
+  it("isn't trusted either when it comes from elsewhere", () => {
+    const odd = { ...order(), lines: [{ item: X, title: "Tea", quantity: 1, returned: -3, price: 2 }], refunds: [null, { date: "x", method: "cash", amount: 1 }, { date: when, method: "gold", amount: 1 }, { date: when, method: "cash", amount: -1 }] };
+    const read = readOrder({ type: "store-order", orderId: "a", data: JSON.stringify(odd) })!;
+    expect([read.refunds, read.lines[0].returned]).toEqual([undefined, undefined]);
   });
 });
 
@@ -151,6 +200,22 @@ describe("a store", () => {
     // Orders are no items.
     expect(a.store.entries().length).toBe(1);
   });
+  it("puts what comes back in stock again", async () => {
+    const file = await add(a);
+    await wait();
+    await a.store.saveGoods(file, { stock: 5 });
+    await wait();
+    const note = await a.store.saveOrder(order());
+    await wait();
+    await a.store.saveOrder(takeBack(order(), [1], "cash", "2026-12-28T10:00"), note);
+    await wait();
+    expect(props(a, file.path)).toMatchObject({ received: 5, stock: 4 });
+    expect(props(a, note.path)).toMatchObject({ total: 250, refunded: 250 });
+    await a.store.saveOrder(undoReturns(a.store.orders()[0].order), note);
+    await wait();
+    expect(props(a, file.path).stock).toBe(3);
+    expect("refunded" in props(a, note.path)).toBe(false);
+  });
   it("still knows what was sold after the barcode was corrected", async () => {
     const file = await add(a);
     await wait();
@@ -187,6 +252,16 @@ describe("two devices that sell", () => {
     await wait();
     expect(a.store.orders().map((o) => o.order)).toEqual([order({ seller: "Phone" })]);
     expect([props(a, tea(a).path).stock, props(b, tea(b).path).stock]).toEqual([8, 8]);
+    expect(a.notes()).toEqual(b.notes());
+  });
+  it("sees what came back on the other one", async () => {
+    await a.store.saveOrder(order());
+    await wait();
+    const there = b.store.orders()[0];
+    await b.store.saveOrder(takeBack(there.order, [1], "card", "2026-12-28T10:00"), there.file);
+    await wait();
+    expect(a.store.orders()[0].order.refunds).toHaveLength(1);
+    expect([props(a, tea(a).path).stock, props(b, tea(b).path).stock]).toEqual([9, 9]);
     expect(a.notes()).toEqual(b.notes());
   });
   it("adds up what both sold while they were apart", async () => {

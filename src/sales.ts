@@ -1,5 +1,5 @@
 import { tidy } from "./money";
-import { cents, clock, Order, Period, sumsOf } from "./order";
+import { cents, clock, Order, Period, stateOf, sumsOf } from "./order";
 
 /** What a column of the chart stands for. */
 export type Step = "hour" | "day" | "month" | "year";
@@ -37,9 +37,9 @@ function keysBetween(first: Date, last: Date, step: Exclude<Step, "hour">): stri
   }
 }
 
-/** What was sold over time, by the clock of whoever sold it. Cancelled orders don't count. */
+/** What was sold over time, by the clock of whoever sold it. Cancelled orders don't count, and neither does what came back. */
 export function salesOver(orders: Order[], period: Period, now = new Date()): Sales {
-  const real = orders.filter((o) => !o.cancelled);
+  const real = orders.filter((o) => !["cancelled", "returned"].includes(stateOf(o)));
   const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
   let step: Step = "day";
   let keys: string[];
@@ -85,6 +85,7 @@ export function bestSellers(orders: Order[]): Seller[] {
   for (const o of orders) {
     if (o.cancelled) continue;
     for (const l of o.lines) {
+      if (!l.quantity) continue;
       const one = all.get(l.item) ?? { item: l.item, title: l.title, unit: l.unit, quantity: 0, total: 0 };
       all.set(l.item, one);
       one.quantity = tidy(one.quantity + l.quantity);

@@ -1,7 +1,7 @@
 import { fold } from "./codes";
 import type { Cell } from "./files/table";
 import { writeXlsx } from "./files/xlsx";
-import { cents, METHOD, METHODS, numberOf, Order, reportOf, stateOf, sumsOf } from "./order";
+import { cents, keptOf, METHOD, METHODS, numberOf, Order, reportOf, stateOf, sumsOf } from "./order";
 import { percent } from "./vat";
 import { t } from "./words";
 
@@ -20,16 +20,16 @@ export function ordersFile(orders: Order[]): Uint8Array {
   return writeXlsx([
     {
       name: t("Orders"),
-      columns: [t("Order"), t("Date"), t("Time"), t("Status"), t("Customer"), t("Items"), t("Total"), t("VAT"), ...rates.map((r) => (r === undefined ? t("Sold with no VAT rate") : `${t("VAT")} ${percent(r)}`)), ...METHODS.map((m) => t(METHOD[m])), t("Given back"), t("Not paid"), t("Profit"), t("Currency"), t("Sold on")],
+      columns: [t("Order"), t("Date"), t("Time"), t("Status"), t("Customer"), t("Items"), t("Total"), t("VAT"), ...rates.map((r) => (r === undefined ? t("Sold with no VAT rate") : `${t("VAT")} ${percent(r)}`)), ...METHODS.map((m) => t(METHOD[m])), t("Given back"), t("Refunded"), t("Not paid"), t("Profit"), t("Currency"), t("Sold on")],
       rows: orders.map((o): Cell[] => {
         const s = sumsOf(o);
-        return [numberOf(o), o.date.slice(0, 10), o.date.slice(11), t(stateOf(o)), o.customer ?? null, s.count, s.total, s.vat, ...rates.map((rate) => { const r = s.rates.find((x) => x.rate === rate); return (rate === undefined ? r?.total : r?.vat) ?? 0; }), ...METHODS.map((m) => o.payments[m] ?? 0), o.change ?? 0, s.due, s.profit ?? null, o.currency ?? null, o.seller ?? null];
+        return [numberOf(o), o.date.slice(0, 10), o.date.slice(11), t(stateOf(o)), o.customer ?? null, s.count, s.total, s.vat, ...rates.map((rate) => { const r = s.rates.find((x) => x.rate === rate); return (rate === undefined ? r?.total : r?.vat) ?? 0; }), ...METHODS.map((m) => keptOf(o, m)), o.change ?? 0, s.refunded, s.due, s.profit ?? null, o.currency ?? null, o.seller ?? null];
       }),
     },
     {
       name: t("Items"),
-      columns: [t("Order"), t("Date"), t("Status"), t("Name"), t("Barcode or ID"), t("Quantity"), t("Unit"), t("Price"), t("Sum"), t("VAT %"), t("Buy price"), t("Currency")],
-      rows: orders.flatMap((o) => o.lines.map((l): Cell[] => [numberOf(o), o.date.slice(0, 10), t(stateOf(o)), l.title, l.item, l.quantity, l.unit ?? null, l.price, cents(l.price * l.quantity), l.vat ?? null, l.buy ?? null, o.currency ?? null])),
+      columns: [t("Order"), t("Date"), t("Status"), t("Name"), t("Barcode or ID"), t("Quantity"), t("Returned"), t("Unit"), t("Price"), t("Sum"), t("VAT %"), t("Buy price"), t("Currency")],
+      rows: orders.flatMap((o) => o.lines.map((l): Cell[] => [numberOf(o), o.date.slice(0, 10), t(stateOf(o)), l.title, l.item, l.quantity, l.returned ?? 0, l.unit ?? null, l.price, cents(l.price * l.quantity), l.vat ?? null, l.buy ?? null, o.currency ?? null])),
     },
     ...(all.length ? [{
       name: t("VAT"),

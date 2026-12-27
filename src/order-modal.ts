@@ -257,6 +257,7 @@ export class OrderModal extends Modal {
       const row = list.createDiv("stinv-order-line");
       const name = row.createDiv("stinv-order-name");
       name.createDiv({ cls: "stinv-search-title", text: line.title });
+      if (line.returned) name.createDiv({ cls: "stinv-search-meta", text: t`${showCount(line.returned, line.unit, locale())} returned` });
       const left = name.createDiv("stinv-search-meta");
       if (this.taxed && this.rateOf(line) === undefined) name.createDiv({ cls: "stinv-search-meta is-wrong", text: t("No VAT rate") });
       const steps = row.createDiv("stinv-order-steps");
@@ -353,7 +354,7 @@ export class OrderModal extends Modal {
       all.addEventListener("click", () => {
         const others = this.given();
         delete others[m];
-        const rest = sumsOf({ lines: this.lines, included: this.included, payments: others }).due;
+        const rest = sumsOf({ lines: this.lines, included: this.included, payments: others, refunds: this.before?.refunds }).due;
         input.value = rest ? this.typed(rest) : "";
         set(input.value);
       });
@@ -367,7 +368,7 @@ export class OrderModal extends Modal {
     const { sums, due, go, draft, before } = this;
     if (!go) return;
     const given = this.given();
-    const s = sumsOf({ lines: this.lines, included: this.included, payments: given, taxed: this.taxed });
+    const s = sumsOf({ lines: this.lines, included: this.included, payments: given, refunds: this.before?.refunds, taxed: this.taxed });
     sums.empty();
     for (const { text, amount, kind } of sumRows(s, this.included)) {
       const r = sums.createDiv(kind ? `is-${kind}` : "");
@@ -378,7 +379,7 @@ export class OrderModal extends Modal {
     let text = "";
     let wrong = false;
     try {
-      const { change } = settle(s.total, given);
+      const { change } = settle(cents(s.total + s.refunded), given);
       if (change) text = t`Give back ${this.money(change)}`;
       else if (s.due && s.paid) text = t`${this.money(s.due)} still to pay`;
     } catch (e) {
@@ -397,10 +398,10 @@ export class OrderModal extends Modal {
     for (const m of METHODS) if (draft.given[m]?.trim() && !parseMoney(draft.given[m])) return void new Notice(t`What was paid with ${small(t(METHOD[m]))} isn't a number.`);
     const { lines } = this;
     const now = new Date();
-    const { total } = sumsOf({ lines, included: this.included, payments: {} });
+    const { total, refunded } = sumsOf({ lines, included: this.included, payments: {}, refunds: before?.refunds });
     let paid: Pick<Order, "payments" | "change">;
     try {
-      paid = settle(total, this.given());
+      paid = settle(cents(total + refunded), this.given());
     } catch (e) {
       return void new Notice((e as Error).message);
     }
