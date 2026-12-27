@@ -8,7 +8,7 @@ import { rateFor, rateText, readRates, sumRows } from "../src/vat";
 import { speak } from "../src/words";
 import { Device, Link, wait } from "./device";
 
-const rates = [{ category: "İçecek", vat: 10 }, { category: "Kahvaltılık", vat: 1 }, { category: "Kitaplık", vat: 0 }];
+const rates = [{ category: "İçecek", vat: 10 }, { category: "Kahvaltılık", vat: 1 }, { category: "Vergisiz", vat: 0 }];
 const line = (item: string, price: number, vat?: number, quantity = 1): Line => ({ item, title: item.toUpperCase(), quantity, price, ...(vat !== undefined ? { vat } : {}) });
 const order = (lines: Line[], more: Partial<Order> = {}): Order => ({ id: "0f8fad5b-d9cb-469f-a165-70867728950e", at: 1_790_000_000_000, date: "2026-12-26T14:05", included: true, currency: "TRY", lines, payments: {}, ...more });
 afterEach(() => speak(""));
@@ -24,7 +24,7 @@ describe("the rate of an item", () => {
   });
   it("can be 0, which isn't the same as none", () => {
     expect(rateFor({ vat: 8, rates }, "İçecek", 0)).toEqual({ vat: 0, from: "item" });
-    expect(rateFor({ vat: 8, rates }, "Kitaplık")).toEqual({ vat: 0, from: "category" });
+    expect(rateFor({ vat: 8, rates }, "Vergisiz")).toEqual({ vat: 0, from: "category" });
     expect(rateFor({ vat: 0 }, "x")).toEqual({ vat: 0, from: "store" });
     expect(readTerms({ vat: 0 })).toEqual({ vat: 0 });
     expect([rateText({ vat: 0, from: "item" }, ""), rateText({}, "x")]).toEqual(["0% (only this item)", "No VAT rate"]);
