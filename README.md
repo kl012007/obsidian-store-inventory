@@ -16,7 +16,7 @@ Stock, barcodes, prices and orders for a store, inside Obsidian. Scan what comes
 
 ## Install
 
-Needs Obsidian 1.11.4 or newer.
+Needs Obsidian 1.11.4 or newer, with the core plugin **Bases** turned on.
 
 **With BRAT (easiest, and works on iPhone):** install the BRAT community plugin, choose **Add beta plugin**, enter `kl012007/obsidian-store-inventory`, then turn on **Store Inventory** under Settings → Community plugins.
 
@@ -31,6 +31,10 @@ In the form, **Scan** next to the barcode fills in the number. With other device
 On an item's page you can change its stock and prices. Items sold by weight or length, such as `kg` or `m`, can have amounts like 0.75. Change the stock there or in the form, not in the note's properties: the number there is worked out from what came in and what was sold.
 
 **Low stock at** is a number for each item. With that many or fewer left it says **Low stock**, and at zero **Out of stock**. The table **To reorder** lists both. The store's settings have a number that new items start with.
+
+The search finds things while you type, and can be exact too: `brand:acme`, `location:B`, `stock:<5`, `price:10-20`, or `-tea` to leave something out.
+
+Everything is in the folder `Store`, with its own `Templates` for new notes. The pencil next to the store in the settings changes the folder, and moves the notes along.
 
 **On Android**, Obsidian isn't allowed to use the camera directly, so the scanner takes a photo of the barcode instead.
 
@@ -60,13 +64,13 @@ No rate is assumed: you type the ones that apply to you. Open Settings → Store
 
 Both are behind the **⋯** button, or use the commands **Import a list** and **Export the items**.
 
-Import reads Excel (`.xlsx`), CSV, SQLite, JSON and zips of notes. It recognises the names of columns in English and Turkish, and shows what is in the file before anything changes. Export makes Excel, CSV, SQLite, JSON, a web page, Markdown or a zip of notes, with only what you choose. The VAT column in both is the item's own rate, not its category's.
+Import reads Excel (`.xlsx`), CSV, SQLite, JSON and zips of notes. It recognises the names of columns in English and Turkish, and shows what is in the file before anything changes. Export makes Excel, CSV, SQLite, JSON, a web page, Markdown or a zip of notes, with only what you choose. Files go to the folder `Exports` of the store. Save your choices to use them again with the command **Run a saved export**. The VAT column in both is the item's own rate, not its category's.
 
 ## Other devices
 
 ![The store, the scanner and an order on a phone screen](docs/phone.png)
 
-Install LAN Link on each device too and connect them. Items, orders and the store's settings are then kept the same, and every device can take orders, also while it is away. If two devices change the settings of a store while they are apart, the later change stays.
+Install LAN Link on each device too and connect them. Items, orders and the store's settings are then kept the same, and every device can take orders, also while it is away. If two devices change the settings of a store while they are apart, the later change stays. Deletions are only followed if you turn on **Sync deletions**, and go to the trash.
 
 **Scan hub** uses several phones as scanners for one store. It shows what each one scanned and which barcodes are new, and can write labels such as shelf or column on everything that is scanned.
 
