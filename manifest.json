@@ -1,7 +1,7 @@
 {
   "id": "store-inventory",
   "name": "Store Inventory",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minAppVersion": "1.11.4",
   "description": "Stock, barcodes, prices and orders for a store. Scan what comes in, take orders, see what runs low, and sync between devices over Wi-Fi. In English and Turkish.",
   "author": "kl012007",
