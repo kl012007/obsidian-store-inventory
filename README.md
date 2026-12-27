@@ -83,7 +83,7 @@ It follows Obsidian's language. **Language** at the top of the settings changes 
 ## Tested so far
 
 - Tested in Obsidian 1.16.2 for desktop on Linux, in English and Turkish, light and dark, and with its phone layout: adding, scanning, orders, cancelling, VAT by category, import, export, two stores, and next to Raf in one vault.
-- Sync, selling on two devices at once and the scan hub were tested between two Obsidian instances on one computer, with a LAN Link changed to accept that computer's address. That was version 1.1. The sync of 1.2, which is part of LAN Link now, was only tested automatically so far.
+- Sync, selling on two devices at once and the scan hub were tested between two Obsidian instances on one computer, with a LAN Link changed to accept that computer's address. That was version 1.1. The sync of 1.2, which is part of LAN Link now, was tested in the same way with items: a new one, changes to the same one on both, a deletion, and updating both from 1.1. Orders were only tested automatically with it.
 - Returns were only tested automatically, not in Obsidian itself.
 - **Not yet tested on physical phones**, with a real camera, over real Wi-Fi, or on Windows, Mac or iPad.
 - **Not tested against the real service:** the UPCitemdb lookup. The VAT rates of categories were only synced in automatic tests.
