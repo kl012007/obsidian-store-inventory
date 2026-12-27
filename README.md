@@ -7,7 +7,7 @@ Stock, barcodes, prices and orders for a store, inside Obsidian. Scan what comes
 - **Every item is a note** with its name, barcode, stock code, category, brand, supplier, unit, photo, location, stock, prices and VAT rate.
 - **Barcode scanner** in Obsidian. A new barcode opens the form with the number filled in. A known one adds 1 to its stock.
 - **Low stock** is marked on the item, and has its own filter and table.
-- **Orders** with split payments, change, unpaid orders, profit and VAT. Selling takes items out of stock, cancelling puts them back.
+- **Orders** with split payments, change, unpaid orders, profit and VAT. Selling takes items out of stock, returning or cancelling puts them back.
 - **VAT** for each category, each item or the whole store.
 - **Search** by name, barcode, brand, shelf or anything else you wrote, even with typing mistakes.
 - **Import and export** with Excel, CSV, SQLite, JSON and more.
@@ -46,7 +46,7 @@ Everything is in the folder `Store`, with its own `Templates` for new notes. The
 
 Press **New order**, then scan or search for what you sell. You can change the quantity and price of each. To split a payment, type the first part, such as 10 in cash, and tap **Card** to put the rest there. If you type more cash than the total, it says how much to give back. An order can also stay unpaid, or partly paid.
 
-The pencil on an order changes or cancels it. **Orders** lists them for today, a week, a month or everything, with payments, VAT and profit, and exports them to Excel. Charts above the list show what was sold and earned over that time, the best sellers and how it was paid. They follow the search too, so typing the name of an item, customer or device shows only those orders. Each order is also a note.
+The pencil on an order changes or cancels it. If a customer brings something back, press the arrow next to it and say how many: they go into stock again, and it tells you how much money to give back. A return is taken off the day of the sale, not the day it came back. If something can't be sold any more, lower its stock by hand. **Orders** lists them for today, a week, a month or everything, with payments, VAT and profit, and exports them to Excel. Charts above the list show what was sold and earned over that time, the best sellers and how it was paid. They follow the search too, so typing the name of an item, customer or device shows only those orders. Each order is also a note.
 
 This is a record for yourself. It isn't a cash register and doesn't make legal invoices.
 
