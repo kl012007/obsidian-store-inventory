@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  test: { environment: "happy-dom", server: { deps: { inline: [/\.wasm$/] } } },
+  test: { environment: "happy-dom", server: { deps: { inline: [/\.wasm$/, "obsidian-lan-link"] } } },
   resolve: { alias: { obsidian: new URL("./tests/obsidian.ts", import.meta.url).pathname } },
   plugins: [
     {

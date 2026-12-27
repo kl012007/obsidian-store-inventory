@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseOf, baseTag, ItemRecord, Joiner, merge, parseRecord, plan, safeName, Side, stampOf, toParts } from "../src/sync-core";
+import { baseOf, ItemRecord, merge, parseRecord, safeName, stampOf } from "../src/sync-core";
 
 const rec = (r: Partial<ItemRecord> = {}): ItemRecord => ({ id: "x", name: "Tea", props: { title: "T" }, body: "start", mtime: 1, ...r });
 const s = (r: ItemRecord) => stampOf(r);
@@ -19,44 +19,6 @@ describe("noticing changes", () => {
   it("survives the trip as JSON", () => {
     const r = rec({ props: { t: "Işık 😀", n: 1.5, l: ["a", null] }, body: "ğ\u2028\n" });
     expect(s(parseRecord(JSON.parse(JSON.stringify(r)))!)).toEqual(s(r));
-  });
-});
-
-describe("plan", () => {
-  const [old, changed, other] = [start, rec({ body: "changed" }), rec({ body: "other" })];
-  /** One side: the item it has or deleted, and the version it remembers agreeing on. */
-  const side = (has: ItemRecord | null, agreed: ItemRecord | null = start, deleted?: ItemRecord): Side => ({
-    notes: has ? { x: s(has) } : {},
-    dead: deleted ? { x: { at: 5, s: s(deleted) } } : {},
-    tags: agreed ? { x: baseTag(baseOf(agreed)) } : {},
-  });
-  const go = (mine: Side, theirs: Side, agreed: ItemRecord | null = start, deletions = true) => plan(mine, theirs, agreed ? { x: baseOf(agreed) } : {}, deletions);
-
-  it("asks for new notes and for ones changed over there, not for ones changed only here", () => {
-    expect(go(side(null), side(old), null).want).toEqual(["x"]);
-    expect(go(side(old), side(changed)).want).toEqual(["x"]);
-    expect(go(side(changed), side(old)).want).toEqual([]);
-    expect(go(side(changed), side(other)).want).toEqual(["x"]);
-    expect(go(side(old), side(old)).equal).toEqual(["x"]);
-  });
-
-  it("asks anyway when the two remember different versions", () => {
-    expect(go(side(changed), side(old, changed)).want).toEqual(["x"]);
-    expect(go(side(changed), side(old, null)).want).toEqual(["x"]);
-  });
-
-  it("removes a item only if this copy is what was deleted there, and deletions are on", () => {
-    expect(go(side(old), side(null, start, old)).remove).toEqual(["x"]);
-    expect(go(side(old), side(null, start, old), null).remove).toEqual(["x"]);
-    expect(go(side(changed), side(null, start, old)).remove).toEqual([]);
-    expect(go(side(old), side(null, start, old), start, false).remove).toEqual([]);
-    expect(go(side(old), side(null)).remove).toEqual([]); // just missing over there
-  });
-
-  it("brings a deleted item back only if theirs isn't what was deleted", () => {
-    expect(go(side(null, start, old), side(old)).want).toEqual([]);
-    expect(go(side(null, start, old), side(changed)).want).toEqual(["x"]);
-    expect(go(side(null, null, old), side(changed, null), null).want).toEqual(["x"]);
   });
 });
 
@@ -119,34 +81,6 @@ describe("merge", () => {
     expect(m.body).toContain(a.body);
     expect(m.body).toContain(b.body);
     for (const x of [a, b]) for (const mtime of [0, 9]) expect(s(merge({ ...m, mtime }, x))).toEqual(s(m));
-  });
-});
-
-describe("long messages", () => {
-  const wire = (x: unknown) => JSON.parse(JSON.stringify(x));
-  const long = (c: string) => ({ t: "store-item", d: c.repeat(50_000) });
-
-  it.each(["\\", "漢", "😀", '"', "ş"])("fit in 60 KB and come back whole in any order (%s)", (c) => {
-    const parts = toParts(long(c), "k");
-    for (const p of parts) expect(new TextEncoder().encode(JSON.stringify({ t: "app", id: "store-inventory", data: p })).length).toBeLessThan(60 * 1024);
-    const joiner = new Joiner();
-    const got = wire([...parts.slice(1), parts[0]]).map((p: any) => joiner.add(p));
-    expect(got.pop()).toEqual(long(c));
-    expect(got.every((x: unknown) => x === null)).toBe(true);
-  });
-
-  it("waits for a part that got lost and accepts it later, also with other messages in between", () => {
-    const joiner = new Joiner();
-    const [a, b] = [toParts(long("a"), "a") as any[], toParts(long("b"), "b") as any[]];
-    for (const p of [...a.slice(0, -1), ...b.slice(0, -1), a[0]]) expect(joiner.add(p)).toBeNull();
-    expect(joiner.add(a.at(-1))).toEqual(long("a"));
-    expect(joiner.add(b.at(-1))).toEqual(long("b"));
-  });
-
-  it("ignores nonsense", () => {
-    const joiner = new Joiner();
-    for (const p of [{}, { k: "k", i: 0, n: 0, d: "" }, { k: "k", i: 2, n: 2, d: "" }, { k: "k", i: -1, n: 2, d: "" }, { k: "k", i: 0, n: 1e9, d: "" }, { k: "k", i: 0, n: 1, d: "{" }])
-      expect(joiner.add(p)).toBeNull();
   });
 });
 

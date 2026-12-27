@@ -169,7 +169,7 @@ export class FormModal extends Modal {
     setIcon(button.createSpan(), "scan-barcode");
     button.createSpan({ cls: "stinv-field-scan-text", text: t("Scan") });
     button.addEventListener("click", () => {
-      const peers = this.plugin.sync.others();
+      const peers = this.plugin.sync.ready;
       if (!peers.length) return this.scanHere();
       const menu = new Menu();
       menu.addItem((m) => m.setTitle(t("Scan here")).setIcon("scan-barcode").onClick(() => this.scanHere()));
@@ -187,7 +187,6 @@ export class FormModal extends Modal {
   /** Opens the scanner of another device, which sends the number back to this form. */
   private scanOn(peer: Peer): void {
     const { name } = peer;
-    if (!peer.reads) return void new Notice(t`Update Store Inventory on ${name} to scan with it.`);
     this.stopScanning();
     const stop = this.plugin.sync.readOn(peer, (code) => {
       this.scanning = null;

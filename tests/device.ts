@@ -1,3 +1,5 @@
+import { Engine } from "obsidian-lan-link/src/sync/engine";
+import type { SyncOptions } from "obsidian-lan-link/src/client";
 import { vi } from "vitest";
 import { idOf } from "../src/item";
 import { changeTerms, StoreConfig, Terms } from "../src/stores";
@@ -167,27 +169,38 @@ export class Link {
   }
 }
 
-/** LAN Link 0.4 on a device with several connections at once. */
-function hub(ends: Channel[]): object {
-  const up = new Set<number>();
-  const peers = () => [...up].map((k) => ({ id: `link-${k}`, name: `Scanner ${k}` }));
+/** What LAN Link gives to plugins, with its real engine. Several links make it a hub. */
+function lanLink(ends: (id: string) => Channel[], storage: Map<string, string>): object {
   return {
-    send: (m: unknown, to?: string) => ends.forEach((e, k) => (to === undefined ? up.has(k) : to === `link-${k}`) && e.send(m)),
-    onMessage: (cb: (data: unknown, from: object) => void) => {
-      const stops = ends.map((e, k) => e.onMessage((data) => cb(data, { id: `link-${k}`, name: `Scanner ${k}` })));
-      return () => stops.forEach((stop) => stop());
-    },
-    onStatus: () => () => {},
-    onPeers: (cb: (peers: object[]) => void) => {
+    version: 1,
+    open() {},
+    sync(id: string, options: SyncOptions<never>) {
+      const up = new Set<number>();
+      const channels = ends(id);
+      const name = (k: number) => channels.length > 1 ? `Scanner ${k}` : names[k];
+      const names: string[] = [];
+      const key = `sync ${id}`;
+      const engine = new Engine(options, {
+        send: (m, to) => channels[Number(to.slice(5))].send(m),
+        load: async () => JSON.parse(storage.get(key) ?? "null"),
+        save: (m) => void storage.set(key, JSON.stringify(m)),
+      });
+      const peers = () => engine.setPeers([...up].map((k) => ({ id: `link-${k}`, name: name(k) })));
       let ready = false;
-      const stops = ends.map((e, k) => e.onStatus((on) => {
-        if (on) up.add(k);
-        else up.delete(k);
-        if (ready) cb(peers());
-      }));
+      const stops = channels.flatMap((c, k) => [
+        c.onMessage((data) => engine.receive(data, { id: `link-${k}`, name: name(k) })),
+        c.onStatus((on, other) => {
+          names[k] = other ?? names[k] ?? "";
+          if (on) up.add(k);
+          else up.delete(k);
+          if (ready) peers();
+        }),
+      ]);
       ready = true;
-      cb(peers());
-      return () => stops.forEach((stop) => stop());
+      peers();
+      const close = engine.close.bind(engine);
+      engine.close = () => (stops.forEach((stop) => stop()), close());
+      return engine;
     },
   };
 }
@@ -210,10 +223,11 @@ export class Device {
   private app: any;
   private plugin: any;
   private withLink: object;
-  private storage = new Map<string, string>();
+  readonly storage: Map<string, string>;
 
   /** Several links make it a hub, with a LAN Link that knows about more than one device. */
-  constructor(link: Link | Link[] | null, side: number, settings: Partial<Settings> = {}) {
+  constructor(link: Link | Link[] | null, side: number, settings: Partial<Settings> = {}, storage: Record<string, unknown> = {}) {
+    this.storage = new Map(Object.entries(storage).map(([k, v]) => [k, JSON.stringify(v)]));
     this.settings = readSettings({ savePhotos: false, syncDeletions: true, ...settings });
     const { vault } = this;
     this.app = {
@@ -230,7 +244,8 @@ export class Device {
       },
       loadLocalStorage: (k: string) => JSON.parse(this.storage.get(k) ?? "null"),
       saveLocalStorage: (k: string, v: unknown) => void (v === null ? this.storage.delete(k) : this.storage.set(k, JSON.stringify(v))),
-      plugins: { plugins: link ? { "lan-link": { api: { version: 1, open() {}, channel: (id: string) => (Array.isArray(link) ? hub(link.map((l) => l.end(side, id))) : link.end(side, id)) } } } : {} },
+workspace: { on: () => ({}) },
+      plugins: { plugins: link ? { "lan-link": { api: lanLink((id) => [link].flat().map((l) => l.end(side, id)), this.storage) } } : {}, manifests: {} },
     };
     this.withLink = this.app.plugins.plugins;
     this.stores = this.settings.stores.map(({ id }) =>
@@ -238,6 +253,9 @@ export class Device {
     [this.store] = this.stores;
     const device = this;
     this.plugin = {
+      app: this.app, registerEvent() {}, register() {},
+      // Only looks for a LAN Link that is turned on later, and makes the tests take much longer.
+      registerInterval: (id: number) => window.clearInterval(id),
       manifest: { id: "store-inventory" }, settings: this.settings, openScanner: this.openScanner, closeScanner: this.closeScanner, openForm: this.openForm, adding: false, stores: this.stores,
       get store() {
         return this.storeById(device.current);
@@ -252,6 +270,7 @@ export class Device {
       change: async (next: StoreConfig) => {
         this.settings.stores = this.settings.stores.map((l) => (l.id === next.id ? next : l));
         this.sync.storesChanged();
+        this.syncs.forEach((s) => s.configure());
       },
     };
     vault.onChanged = (f) => {
@@ -278,13 +297,18 @@ export class Device {
 
   /** Starts the plugin, again if it was running. What it stored stays. */
   start(): void {
-    for (const sync of this.syncs.values()) {
-      sync.flush();
-      sync.detach();
-    }
+    this.stop();
     for (const store of this.stores) this.syncs.set(store.id, new Sync(this.app, this.plugin, store));
     this.sync = this.syncs.get("main")!;
     this.syncs.forEach((s) => s.attach());
+  }
+
+  stop(): void {
+    this.syncs.forEach((s) => s.detach());
+  }
+  /** Sends something as Store Inventory, without checking it. */
+  tell(kind: string, data: unknown, to = 0): void {
+    void (this.sync as any).client.sync.tell(`link-${to}`, kind, data);
   }
 
   /** Changes how a store sells, as its window does. */

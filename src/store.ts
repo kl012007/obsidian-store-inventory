@@ -10,7 +10,7 @@ import { tidy } from "./money";
 import { Order, ORDER, orderProps, parseRate, readOrder, soldIn, STATES } from "./order";
 import type { Settings } from "./settings-data";
 import { MAIN, readTerms, StoreConfig, Terms } from "./stores";
-import { Index, ItemRecord, Props, safeName, same, stampOf } from "./sync-core";
+import { ItemRecord, Props, safeName } from "./sync-core";
 import { applyTemplate, BLOCK, joinNote, render, splitNote, starter, STARTERS } from "./template";
 import { categoryKey, type Rate, rateFor } from "./vat";
 import { inEnglish, inLanguage, t } from "./words";
@@ -111,7 +111,7 @@ export class Store {
   private said(name: string): string {
     return inLanguage(this.config().names, () => t(name));
   }
-  private dir(name: Folder): string {
+  dir(name: Folder): string {
     return `${this.folder}/${this.said(name)}`;
   }
   get folder(): string {
@@ -749,41 +749,31 @@ export class Store {
     return { id, name: file.basename, props, body, mtime: file.stat.mtime };
   }
 
-  async stamps(): Promise<Index> {
-    const out: Index = {};
-    for (const id of this.notes().keys()) {
-      const r = await this.record(id).catch(() => null); // A note with broken properties is left alone.
-      if (r) out[id] = stampOf(r);
-    }
-    return out;
-  }
-
   /**
-   * Saves a synced note. `combine` gets the note as it is at that very moment, so nothing typed meanwhile is lost.
-   * `was` is the id it had before, if it changed. Also returns the name of its photo, if that is missing here.
+   * Saves a synced note over the one with the id `from`, or as a new one. `fits` gets the note as it is at that very
+   * moment: if it says no, nothing is written, so nothing typed meanwhile is lost. Also returns the name of its photo,
+   * if that is missing here.
    */
-  async save(theirs: ItemRecord, combine: (mine: ItemRecord) => ItemRecord, was?: string): Promise<{ saved: ItemRecord; changed: boolean; missing: string | null }> {
-    const existing = () => this.notes().get(theirs.id) ?? (was ? this.notes().get(was) : undefined);
-    const file = existing() ?? (await this.make(existing, theirs.props.type === ORDER ? "Orders" : "Items", theirs.name, joinNote(this.localProps(theirs.props), theirs.body))).old;
-    let saved = theirs;
-    let changed = true;
-    if (file) {
-      await this.app.vault.process(file, (note) => {
-        const mine = this.toRecord(theirs.id, file, note);
-        saved = combine(mine);
-        // Each property may come from another side, but these all follow from the order itself.
-        const order = readOrder(saved.props);
-        if (order) saved = { ...saved, props: { ...orderProps(order, saved.props), data: saved.props.data } };
-        changed = !same(stampOf(saved), stampOf(mine));
+  async save(theirs: ItemRecord, from: string, fits: (mine: ItemRecord) => boolean): Promise<{ file: TFile; missing: string | null } | null> {
+    const existing = () => this.notes().get(from) ?? this.notes().get(theirs.id);
+    const here = existing();
+    const { made, old }: { made?: TFile; old?: TFile } = here ? { old: here } : await this.make(existing, theirs.props.type === ORDER ? "Orders" : "Items", theirs.name, joinNote(this.localProps(theirs.props), theirs.body));
+    let fit = true;
+    if (old) {
+      await this.app.vault.process(old, (note) => {
+        fit = fits(this.toRecord(from, old, note));
+        if (!fit) return note;
         const { stock } = splitNote(note).props;
-        return changed ? joinNote({ ...this.localProps(saved.props), ...(stock !== undefined ? { stock } : {}) }, saved.body) : note;
+        return joinNote({ ...this.localProps(theirs.props), ...(stock !== undefined ? { stock } : {}) }, theirs.body);
       });
-      const [old, id] = [idOf(this.props(file)), idOf(saved.props)];
-      if (old && id && old !== id) this.renamed.set(file, { old, id });
+      const [before, id] = [idOf(this.props(old)), idOf(theirs.props)];
+      if (fit && before && id && before !== id) this.renamed.set(old, { old: before, id });
     }
     this.changed();
-    const photo = changed ? sentPhoto(saved.props) : null;
-    return { saved, changed, missing: photo && !(await this.app.vault.adapter.exists(`${this.dir("Photos")}/${photo}`)) ? photo : null };
+    const file = made ?? old;
+    if (!fit || !file) return null;
+    const photo = sentPhoto(theirs.props);
+    return { file, missing: photo && !(await this.app.vault.adapter.exists(`${this.dir("Photos")}/${photo}`)) ? photo : null };
   }
 
   private localProps(props: Props): Props {
@@ -802,9 +792,14 @@ export class Store {
     return [...new Set(names)];
   }
 
+  /** Whether this note is there, and in this store. */
+  has(file: TFile): boolean {
+    return this.app.vault.getFileByPath(file.path) === file && this.owns(file);
+  }
+
   /** Whether a note is still there but can't be recognised, for example because its properties have a typing mistake. */
   unreadable(file: TFile): boolean {
-    return this.app.vault.getFileByPath(file.path) === file && this.owns(file) && !idOf(this.props(file));
+    return this.has(file) && !idOf(this.props(file));
   }
 
   async trash(id: string): Promise<void> {

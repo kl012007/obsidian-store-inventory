@@ -137,7 +137,7 @@ describe("syncing several stores", () => {
     await a.write("Depot/Items/T.md", note());
     await wait();
     expect(b.notes()).toEqual([]);
-    expect(link.sent.filter((s) => s.channel === "store-inventory/depot" && s.m.t !== "hello")).toEqual([]);
+    expect(link.sent.filter((s) => s.channel === "store-inventory/depot" && s.m.type !== "hello")).toEqual([]);
     expect(b.sync.offers).toEqual([{ id: "depot", name: "Depot", sync: true, from: "Device 0" }]);
     expect(a.sync.offers).toEqual([]);
   });
@@ -205,14 +205,15 @@ describe("scanning for another device", () => {
   it("adds nothing if that store is gone", async () => {
     await pair([main, depot], [main]);
     b.sync.sendScansTo(b.sync.ready[0]);
-    link.inject(1, { t: "scan", code: X, k: "k", labels: { n: 0, list: [] }, into: "gone" });
+    const answer = vi.spyOn(b.sync as any, "scanAnswer");
+    b.tell("scan", { code: X, k: "k", labels: { n: 0, list: [] }, into: "gone" });
     await wait();
     expect(a.notes()).toEqual([]);
-    expect(link.sent.at(-1)?.m).toMatchObject({ t: "scanned", state: "failed" });
+    expect(answer.mock.calls.at(-1)?.[1]).toMatchObject({ k: "k", state: "failed" });
   });
   it("goes to the first one if none is named", async () => {
     await pair([main, depot], [main]);
-    link.inject(1, { t: "scan", code: X, k: "k", labels: { n: 0, list: [] } });
+    b.tell("scan", { code: X, k: "k", labels: { n: 0, list: [] } });
     await wait();
     expect(a.notes()).toEqual([`Store/Items/Item ${X}.md`]);
   });

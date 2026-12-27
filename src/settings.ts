@@ -109,7 +109,9 @@ export class StoreSettingTab extends PluginSettingTab {
     new Setting(el)
       .setName(t("LAN Link"))
       .setDesc(
-        !sync.installed
+        sync.link === "old"
+          ? t("Update LAN Link to version 1.0.0 or newer, on both devices.")
+          : sync.link !== "ready"
           ? t("Install the LAN Link plugin on your devices to sync over Wi-Fi and scan with your phone.")
           : [
               sync.ready.length ? t`Connected to ${sync.ready.map((p) => p.name).join(", ")}.` : "",

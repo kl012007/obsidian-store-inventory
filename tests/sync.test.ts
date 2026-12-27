@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stampOf } from "../src/sync-core";
+import { Engine } from "obsidian-lan-link/src/sync/engine";
+import { baseOf, stampOf } from "../src/sync-core";
 import { readSettings } from "../src/settings-data";
+import { sumOf } from "../src/sync-store";
 import { splitNote } from "../src/template";
 import { Device, Link, wait } from "./device";
 
@@ -61,12 +63,13 @@ describe("connecting", () => {
     expect([a.sync.ready.length, b.sync.ready.length]).toEqual([1, 1]);
   });
 
+  // One device that syncs by itself is enough for both.
   it.each([[true, true], [true, false], [false, true], [false, false]])("follows the automatic sync settings (%s, %s)", async (x, y) => {
     await pair({ autoSync: x }, { autoSync: y });
     await a.write(PATH, note());
     await b.write("Store/Items/U.md", note({ title: "U", barcode: "9780306406157" }));
     await wait();
-    expect([a.notes().length, b.notes().length]).toEqual([y ? 2 : 1, x ? 2 : 1]);
+    expect([a.notes().length, b.notes().length]).toEqual(x || y ? [2, 2] : [1, 1]);
     await reconnect();
     expect([a.notes().length, b.notes().length]).toEqual(x || y ? [2, 2] : [1, 1]);
     a.sync.syncNow();
@@ -188,6 +191,22 @@ describe("two devices", () => {
     await wait();
     expect(link.sent.length - before).toBeLessThan(20);
     expect(props(b).barcode).toBeUndefined();
+  });
+
+  it("still have one note after both changed its CODE", async () => {
+    await pair();
+    await a.write(PATH, note({ itemId: "u1" }));
+    await wait();
+    await reconnect(async () => {
+      await a.write(PATH, note({ itemId: "u1", barcode: OTHER }, "text\nfrom a"));
+      await wait(10);
+      await b.write(PATH, note({ itemId: "u1", barcode: "9780441172719" }, "text\nfrom b"));
+    });
+    for (const d of [a, b]) {
+      expect(d.notes()).toHaveLength(1);
+      expect(props(d, d.notes()[0]).barcode).toBe("9780441172719");
+      expect(d.text(d.notes()[0])).toMatch(/from b[^]*from a|from a[^]*from b/);
+    }
   });
 
   it("don't make a second note when a note made by hand gets another title twice", async () => {
@@ -353,7 +372,7 @@ describe("scanning for the other device", () => {
     await pair();
     const add = vi.spyOn(b.store, "addCode").mockResolvedValue({ state: "added", title: "X" });
     a.sync.sendScansTo(a.sync.ready[0]);
-    link.lose = (m) => m.t === "scan";
+    link.lose = (m) => m.kind === ":scan";
     const lost = a.sync.scan(CODE);
     await wait(500);
     link.lose = () => false;
@@ -371,19 +390,44 @@ describe("scanning for the other device", () => {
 });
 
 describe("a hostile device", () => {
-  const item = (x: object = {}) => ({ t: "item", b: "", r: { id: CODE, name: "n", props: { type: "store-item", barcode: CODE, title: "x" }, body: "b", mtime: 1, ...x } });
+  const item = (key: string, x: object = {}): [string, any] => [key, { id: CODE, name: "n", props: { type: "store-item", barcode: CODE, title: "x" }, body: "b", mtime: 1, ...x }];
+  /** Another device with the engine of LAN Link, but with a plugin that says whatever it likes. */
+  const evil = (device: string, all: [string, any][]) => {
+    const got: string[] = [];
+    const end = link.end(1);
+    const engine = new Engine<any>({
+      partners: "all",
+      store: {
+        read: async () => new Map(all.map(([k, u]) => [k, { sum: u?.props ? sumOf(stampOf(u)) : "x", at: 9e15 }])),
+        get: (k) => all.find(([x]) => x === k)?.[1],
+        check: (_, u) => u,
+        sum: (_, u) => (u?.props ? sumOf(stampOf(u)) : "x"),
+        write: async (changes) => void got.push(...changes.map((c) => c.key)),
+      },
+    }, { send: (m) => end.send(m), load: async () => ({ device, partners: {}, gone: {}, out: {} }), save() {} });
+    end.onMessage((m) => engine.receive(m, { id: "x", name: "X" }));
+    engine.setPeers([{ id: "x", name: "X" }]);
+    return { engine, got };
+  };
 
-  it("can't write outside the store, or anything but notes and images", async () => {
-    await pair();
+  it.each(["0", "zzzz"])("can't write outside the store, or anything but notes and images (%s)", async (device) => {
+    link = new Link();
+    a = new Device(link, 0);
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    link.set(true);
+    const { engine, got } = evil(device, [
+      item(CODE, { name: "../../.obsidian/plugins/x" }), item("9780306406157"), item("t:note|", { id: "t:note|", props: { type: "note" } }), item("__proto__", { id: "__proto__" }), item("constructor", { id: "constructor" }), ["nothing", null], ["text", "x"],
+    ]);
+    await wait();
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, ...Array(2000).fill(0)]).toString("base64");
-    for (const m of [
-      item({ name: "../../.obsidian/plugins/x" }), item({ id: "9780306406157" }), item({ props: { type: "note" } }), { t: "item" }, { t: "item", r: null },
-      { t: "index", notes: null, dead: [1, null], tags: 5 }, { t: "index", notes: { x: 1 }, dead: { x: null } }, { t: "want", ids: [null, {}, "__proto__"] },
-      { t: "have", id: 5, s: null }, { t: "photo?", name: "../../secret.jpg" }, { t: "photo", name: "../../x.png", d: png }, { t: "photo", name: "a.md", d: png },
-      { t: "photo", name: "a.png", d: "PGh0bWw+" }, { t: "scan", code: "869000000000", k: "k" }, { t: "scanned", k: "constructor", state: "added" },
-      { t: "part", k: "a", i: 0, n: 1, d: "null" }, { t: "part" }, { t: "hello" }, null, 5, "x", [],
-    ]) {
+    for (const [kind, data] of [
+      ["photo?", { name: "../../secret.jpg" }], ["photo", { name: "../../x.png", d: png }], ["photo", { name: "a.md", d: png }], ["photo", { name: "a.png", d: "PGh0bWw+" }], ["photo", null], ["scan", { code: "1", k: "k" }], ["scan", null],
+      ["scanned", { k: "constructor", state: "added" }], ["labels", { of: "x", labels: 5 }], ["labels", 1], ["stores", { list: 5 }], ["open-order", { into: "constructor" }], ["item", {}], ["", []],
+    ] as [string, unknown][]) {
+      void engine.tell("x", kind, data);
+      await wait(50);
+    }
+    for (const m of [null, 5, "x", [], {}, { v: 1, type: "hello" }, { v: 1, type: "part" }, { v: 1, type: "part", id: "a", kind: "index", part: 1, parts: 1, data: "null" }, { t: "item", r: null }]) {
       link.inject(1, m);
       await wait(20);
     }
@@ -392,21 +436,47 @@ describe("a hostile device", () => {
     expect(paths).toEqual(["Store/Items/obsidian plugins x.md"]);
     expect(errors).not.toHaveBeenCalled();
     // It still works after all that.
-    await a.write("Store/Items/U.md", note({ title: "U", barcode: "9780306406157" }));
+    await a.write("Store/Items/U.md", note({ title: "U", barcode: "9780441172719" }));
     await wait();
-    expect(b.notes()).toContain("Store/Items/U.md");
+    expect(got).toContain("9780441172719");
+    engine.close();
   });
 
   it("can't change every object by calling itself __proto__", async () => {
     link = new Link();
     a = new Device(link, 0);
     link.set(true);
-    link.inject(1, { t: "hello", v: 1, from: "__proto__" });
-    await wait(20);
-    link.inject(1, item({ id: "polluted", props: { type: "store-item", itemId: "polluted" } }));
-    await wait(100);
-    const polluted = "polluted" in {};
-    delete (Object.prototype as { polluted?: unknown }).polluted;
-    expect(polluted).toBe(false);
+    link.inject(1, { v: 1, type: "hello", device: "__proto__", format: 1, sync: true });
+    await wait(200);
+    expect("list" in {} || "name" in {}).toBe(false);
+    expect(a.sync.ready).toEqual([]);
+  });
+});
+
+describe("what Store Inventory 1.1.0 knew, when it still synced by itself", () => {
+  it("goes on", async () => {
+    const [x, y] = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+    const base = (text: string) => baseOf(splitNote(text));
+    const [deleted, both, printed] = [note({ received: 0, title: "Gone", barcode: OTHER }), note({ received: 0, rating: 1, status: "to read" }), note({ received: 0, title: "P", barcode: "9780441172719", itemId: "u1" })];
+    const bare = note({ received: 0, title: "P", barcode: undefined, itemId: "u1" });
+    const bases = { [OTHER]: base(deleted), [CODE]: base(both) };
+    link = new Link();
+    a = new Device(link, 0, {}, { "stinv-device": x, "stinv-sync-base": { [y]: { ...bases, "9780441172719": base(bare) } }, "stinv-deleted": { [OTHER]: { at: Date.now(), s: stampOf(splitNote(deleted)) } }, "stinv-left": { u1: "9780441172719" } });
+    b = new Device(link, 1, {}, { "stinv-device": y, "stinv-sync-base": { [x]: { ...bases, u1: base(bare) } } });
+    await a.write(PATH, note({ received: 0, rating: 5, status: "to read" }));
+    await a.write("Store/Items/P.md", printed);
+    await b.write(PATH, note({ received: 0, rating: 1, status: "reading" }));
+    await b.write("Store/Items/P.md", `${bare}\nfrom b`);
+    await b.write("Store/Items/Gone.md", deleted);
+    await wait();
+    link.set(true);
+    await wait();
+    expect([a.sync.me, b.sync.me]).toEqual([x, y]);
+    for (const d of [a, b]) {
+      expect(d.notes()).toEqual(["Store/Items/P.md", PATH]);
+      expect(props(d)).toMatchObject({ rating: 5, status: "reading" });
+      expect(props(d, "Store/Items/P.md").barcode).toBe("9780441172719");
+      expect(d.text("Store/Items/P.md")).toContain("from b");
+    }
   });
 });

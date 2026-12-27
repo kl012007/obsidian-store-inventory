@@ -70,7 +70,7 @@ Import reads Excel (`.xlsx`), CSV, SQLite, JSON and zips of notes. It recognises
 
 ![The store, the scanner and an order on a phone screen](docs/phone.png)
 
-Install LAN Link on each device too and connect them. Items, orders and the store's settings are then kept the same, and every device can take orders, also while it is away. If two devices change the settings of a store while they are apart, the later change stays. Deletions are only followed if you turn on **Sync deletions**, and go to the trash.
+Install [LAN Link](https://github.com/kl012007/obsidian-lan-link) 1.0.0 or newer on each device too and connect them. Every device needs Store Inventory 1.2 or newer for this. Items, orders and the store's settings are then kept the same, and every device can take orders, also while it is away. If two devices change the settings of a store while they are apart, the later change stays. Deletions are only followed if you turn on **Sync deletions**, and go to the trash.
 
 **Scan hub** uses several phones as scanners for one store. It shows what each one scanned and which barcodes are new, and can write labels such as shelf or column on everything that is scanned.
 
@@ -83,7 +83,7 @@ It follows Obsidian's language. **Language** at the top of the settings changes 
 ## Tested so far
 
 - Tested in Obsidian 1.16.2 for desktop on Linux, in English and Turkish, light and dark, and with its phone layout: adding, scanning, orders, cancelling, VAT by category, import, export, two stores, and next to Raf in one vault.
-- Sync, selling on two devices at once and the scan hub were tested between two Obsidian instances on one computer, with a LAN Link changed to accept that computer's address.
+- Sync, selling on two devices at once and the scan hub were tested between two Obsidian instances on one computer, with a LAN Link changed to accept that computer's address. That was version 1.1. The sync of 1.2, which is part of LAN Link now, was only tested automatically so far.
 - Returns were only tested automatically, not in Obsidian itself.
 - **Not yet tested on physical phones**, with a real camera, over real Wi-Fi, or on Windows, Mac or iPad.
 - **Not tested against the real service:** the UPCitemdb lookup. The VAT rates of categories were only synced in automatic tests.

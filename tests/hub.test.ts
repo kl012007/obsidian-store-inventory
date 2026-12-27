@@ -100,11 +100,11 @@ describe("a hub with two scanners", () => {
     expect(all().map((d) => props(d).barcode)).toEqual([undefined, undefined, undefined]);
   });
 
-  it("makes no second note when a note whose barcode was taken away is sent twice in a row", async () => {
+  it("makes no second note when a note whose barcode was taken away arrives twice in a row", async () => {
     await hub.write(PATH, note({ itemId: "u1" }));
     await wait();
     links[0].lose = (m, from) => {
-      if (m.t === "store-item" && from === 0) links[0].inject(0, m);
+      if (from === 0) links[0].inject(0, m);
       return false;
     };
     await hub.write(PATH, note({ barcode: undefined, itemId: "u1" }));
@@ -227,7 +227,7 @@ describe("scanning a barcode for a form on the hub", () => {
   const opened = (d: Device) => d.openScanner.mock.lastCall?.[1] as { title: string; done(code: string | null): void };
   const ask = async (k = 0) => {
     const done = vi.fn();
-    const stop = hub.sync.readOn(hub.sync.others()[k], done);
+    const stop = hub.sync.readOn(hub.sync.ready[k], done);
     await wait(500);
     return { done, stop };
   };
@@ -285,21 +285,15 @@ describe("scanning a barcode for a form on the hub", () => {
   });
 
   it("takes an answer only from the device that was asked, and only a barcode", async () => {
+    const read = vi.spyOn(b.sync as any, "readFor");
     const { done } = await ask();
-    const { k } = links[0].sent.find(({ m }) => m.t === "read")!.m;
-    links[1].inject(1, { t: "code", k, code: Y });
+    const { k } = read.mock.lastCall![1] as { k: string };
+    c.tell("code", { k, code: Y });
     await wait(500);
     expect(done).not.toHaveBeenCalled();
-    links[0].inject(1, { t: "code", k, code: { evil: 1 } });
+    b.tell("code", { k, code: { evil: 1 } });
     await wait(500);
     expect(done.mock.calls).toEqual([[null]]);
-  });
-
-  it("knows which devices can do it", async () => {
-    expect(hub.sync.others().map((p) => p.reads)).toEqual([true, true]);
-    links[0].inject(1, { t: "hello", v: 1, from: b.sync.me, auto: true, re: true });
-    await wait(500);
-    expect(hub.sync.others().map((p) => p.reads)).toEqual([false, true]);
   });
 });
 

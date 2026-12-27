@@ -96,17 +96,12 @@ export default class StorePlugin extends Plugin {
         if (store) this.choose(store.id);
       }));
     });
-    // "lan-link:ready" is LAN Link's own event, so it isn't in Obsidian's types.
-    this.registerEvent((this.app.workspace.on as (name: string, cb: () => void) => ReturnType<typeof this.app.workspace.on>)("lan-link:ready", () => this.syncs.forEach((s) => s.attach())));
   }
 
   onunload(): void {
     this.scanner?.close();
     this.order?.close();
-    for (const sync of this.syncs.values()) {
-      sync.flush();
-      sync.detach();
-    }
+    for (const sync of this.syncs.values()) sync.detach();
     for (const l of this.stores) l.stop();
   }
 
@@ -182,6 +177,7 @@ export default class StorePlugin extends Plugin {
   async save(change: Partial<Settings>): Promise<void> {
     Object.assign(this.settings, change);
     if (change.stores) this.arrange(true);
+    this.syncs.forEach((s) => s.configure());
     this.tidy();
     await this.saveData(this.settings);
   }
@@ -225,7 +221,6 @@ export default class StorePlugin extends Plugin {
     checkFolder(next.folder, stores.filter((l) => l.id !== next.id));
     // Other devices must not take a half moved store for one that lost its notes.
     const sync = this.syncs.get(next.id);
-    sync?.flush();
     sync?.detach();
     try {
       await save();
@@ -239,7 +234,6 @@ export default class StorePlugin extends Plugin {
   /** Moves notes that no store has into this one. */
   async gather(store: Store, folder: string): Promise<void> {
     const sync = this.syncs.get(store.id);
-    sync?.flush();
     sync?.detach();
     try {
       const n = await store.moveFrom(folder);

@@ -1,4 +1,4 @@
-/** The part of syncing that has no Obsidian in it: hashing, planning and merging. */
+/** What tells two versions of a note apart and puts them together. LAN Link does the rest of syncing. */
 
 export type Props = Record<string, unknown>;
 
@@ -14,18 +14,12 @@ export interface ItemRecord {
 
 /** Hash of the properties and hash of the text. */
 export type Stamp = [props: string, body: string];
-export type Index = Record<string, Stamp>;
 
 /** A note as it was when two devices last agreed on it, with a hash per property to tell which ones changed since. */
 export interface Base {
   s: Stamp;
   p: Record<string, string>;
 }
-export type Bases = Record<string, Base>;
-
-/** An id to what the note looked like when it was deleted, if that is known. */
-export type Tombstones = Record<string, { at: number; s?: Stamp }>;
-
 export const same = (a?: Stamp, b?: Stamp): boolean => !!a && !!b && a[0] === b[0] && a[1] === b[1];
 export const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -62,50 +56,6 @@ const tiny = (v: unknown): string => hash(canonical(v)).slice(-7);
 
 export function baseOf(r: Pick<ItemRecord, "props" | "body">): Base {
   return { s: stampOf(r), p: Object.fromEntries(Object.entries(r.props).filter(([, v]) => !blank(v)).map(([k, v]) => [k, tiny(v)])) };
-}
-
-/** Sent along with notes. If the devices remember different bases, for example after a lost message, neither can be trusted. */
-export const baseTag = (b?: Base): string => (b ? hash(b.s.join()) : "");
-
-export interface Plan {
-  /** Notes to ask the other device for. */
-  want: string[];
-  /** Notes to move to the trash here. */
-  remove: string[];
-  /** Notes that are the same on both sides. */
-  equal: string[];
-}
-
-export interface Side {
-  notes: Index;
-  dead: Tombstones;
-  /** baseTag of every note that has a base. */
-  tags: Record<string, string>;
-}
-
-/**
- * Compares both sides with what they looked like when they last agreed.
- * Each device makes its own plan, so a note changed only here is left to the other device to ask for.
- */
-export function plan(mine: Side, theirs: Side, bases: Bases, deletions: boolean): Plan {
-  const out: Plan = { want: [], remove: [], equal: [] };
-  for (const [id, their] of Object.entries(theirs.notes)) {
-    if (!has(mine.notes, id)) {
-      // Deleted here: only bring it back if theirs isn't what was deleted.
-      if (!has(mine.dead, id) || !same(mine.dead[id].s, their)) out.want.push(id);
-    } else if (same(mine.notes[id], their)) out.equal.push(id);
-    else {
-      const agreed = has(bases, id) && theirs.tags[id] === baseTag(bases[id]);
-      if (!agreed || !same(their, bases[id].s)) out.want.push(id);
-    }
-  }
-  if (deletions) {
-    for (const [id, { s }] of Object.entries(theirs.dead)) {
-      // Only if this copy is exactly what was deleted there.
-      if (!has(theirs.notes, id) && has(mine.notes, id) && same(mine.notes[id], s)) out.remove.push(id);
-    }
-  }
-  return out;
 }
 
 export const OTHER_VERSION = "## Other version";
@@ -170,47 +120,7 @@ function joinBodies(hi: string, lo: string): string {
   return `${[...h.slice(0, start), ...mid, ...h.slice(h.length - end)].join("\n")}\n`;
 }
 
-/** LAN Link carries at most 60 KB per message, so longer ones are cut into parts. */
-const PART = 14_000;
-export const MAX_PARTS = 400;
-
-export type Part = { t: "part"; k: string; i: number; n: number; d: string };
-
-export function toParts(msg: { t: string }, key: string): ({ t: string } | Part)[] {
-  const text = JSON.stringify(msg);
-  if (text.length <= PART) return [msg];
-  const n = Math.ceil(text.length / PART);
-  if (n > MAX_PARTS) throw new Error("This note is too long to sync");
-  return Array.from({ length: n }, (_, i) => ({ t: "part", k: key, i, n, d: text.slice(i * PART, (i + 1) * PART) }));
-}
-
-/** Puts parts back together. Only a few messages can be incomplete at once, so a broken peer can't fill the memory. */
-export class Joiner {
-  private open = new Map<string, string[]>();
-
-  add(p: Record<string, unknown>): unknown {
-    const { k, i, n, d } = p as Partial<Part>;
-    if (typeof k !== "string" || typeof d !== "string" || !Number.isInteger(i) || !Number.isInteger(n)) return null;
-    if (n! < 1 || n! > MAX_PARTS || i! < 0 || i! >= n!) return null;
-    const parts = this.open.get(k) ?? [];
-    this.open.set(k, parts);
-    if (this.open.size > 8) this.open.delete(this.open.keys().next().value as string);
-    parts[i!] = d;
-    if (Object.keys(parts).length < n!) return null;
-    this.open.delete(k);
-    try {
-      return JSON.parse(parts.join(""));
-    } catch {
-      return null;
-    }
-  }
-
-  clear(): void {
-    this.open.clear();
-  }
-}
-
-/** Checks a note that came from the other device. Returns null if anything is off. */
+/** Checks a item that came from the other device. Returns null if anything is off. */
 export function parseRecord(x: unknown): ItemRecord | null {
   if (!x || typeof x !== "object") return null;
   const { id, name, props, body, mtime } = x as Partial<ItemRecord>;
