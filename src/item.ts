@@ -32,7 +32,7 @@ export const DETAILS = ["barcode", "sku", "category", "brand", "supplier", "unit
 export interface Goods {
   sell?: number;
   buy?: number;
-  /** Its own rate, or the store's. */
+  /** Its own rate, its category's or the store's. */
   vat?: number;
   /** With this many or fewer left, it is time to order more. */
   low?: number;
@@ -53,7 +53,7 @@ export const receivedOf = (props: Props, sold = 0): number => tidy(numberIn(prop
 
 export const goodsIn = (props: Props, sold: number, vat?: number): Goods => {
   const received = receivedOf(props, sold);
-  return { sell: numberIn(props.sellPrice), buy: numberIn(props.buyPrice), vat: numberIn(props.vat) ?? vat, low: numberIn(props.minStock), received, stock: tidy(received - sold) };
+  return { sell: numberIn(props.sellPrice), buy: numberIn(props.buyPrice), vat: vat, low: numberIn(props.minStock), received, stock: tidy(received - sold) };
 };
 
 export const barcodeOf = (props: Props): string | null => (typeof props.barcode === "number" ? toGtin(props.barcode) : null) ?? toCode(props.barcode);

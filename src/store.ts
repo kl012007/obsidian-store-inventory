@@ -7,11 +7,12 @@ import { barcodeOf, Goods, goodsIn, idOf, ITEM, ItemData, itemProps, numberIn, r
 import { Label, labelProps } from "./labels";
 import { lookUp } from "./lookup";
 import { tidy } from "./money";
-import { Order, ORDER, orderProps, readOrder, soldIn, STATES } from "./order";
+import { Order, ORDER, orderProps, parseRate, readOrder, soldIn, STATES } from "./order";
 import type { Settings } from "./settings-data";
 import { MAIN, readTerms, StoreConfig, Terms } from "./stores";
 import { Index, ItemRecord, Props, safeName, same, stampOf } from "./sync-core";
 import { applyTemplate, BLOCK, joinNote, render, splitNote, starter, STARTERS } from "./template";
+import { categoryKey, type Rate, rateFor } from "./vat";
 import { inEnglish, inLanguage, t } from "./words";
 
 export type AddState = "added" | "exists" | "missing" | "failed";
@@ -79,9 +80,19 @@ export class Store {
   get currency(): string | undefined {
     return this.config().currency;
   }
-  /** In percent. */
-  get vat(): number | undefined {
-    return this.config().vat;
+  /** The rate of an item, and where it comes from. */
+  rateOf(props: Props): Rate {
+    return rateFor(this.config(), textIn(props.category), parseRate(props.vat));
+  }
+  /** Whether an item without a rate is missing one. */
+  get usesVat(): boolean {
+    const { vat, rates } = this.config();
+    return vat !== undefined || !!rates?.length || this.entries().some((e) => parseRate(e.props.vat) !== undefined);
+  }
+  /** Categories that have a rate, but no items. Most likely they were renamed. */
+  get lostRates(): string[] {
+    const used = new Set(this.valuesOf("category").map(categoryKey));
+    return (this.config().rates ?? []).flatMap((r) => (used.has(categoryKey(r.category)) ? [] : [r.category]));
   }
   get vatIncluded(): boolean {
     return this.config().vatOnTop !== true;
@@ -185,7 +196,7 @@ export class Store {
   }
 
   goodsOf(props: Props): Goods {
-    return goodsIn(props, this.soldOf(props), this.vat);
+    return goodsIn(props, this.soldOf(props), this.rateOf(props).vat);
   }
 
   /** Changes what an item costs or how many there are. */

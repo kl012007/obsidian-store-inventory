@@ -7,7 +7,7 @@ import { readSettings } from "../src/settings-data";
 import { itemsBase, ordersBase } from "../src/store";
 import { starter, STARTERS } from "../src/template";
 import { TR } from "../src/tr";
-import { capital, inEnglish, LANGUAGES, locale, small, speak, t } from "../src/words";
+import { inEnglish, LANGUAGES, locale, small, speak, t } from "../src/words";
 import { interfaceIn } from "./obsidian";
 
 afterEach(() => {
@@ -110,8 +110,8 @@ describe("Turkish", () => {
     speak("tr");
     expect(t`${"{1}"}: now ${5} in stock`).toBe("{1}: stokta 5");
     expect([t("constructor"), t("my own property")]).toEqual(["constructor", "my own property"]);
-    expect([small("Işık"), capital("iptal"), capital("")]).toEqual(["ışık", "İptal", ""]);
+    expect(small("Işık")).toBe("ışık");
     speak("en");
-    expect([t("Sold||items"), small("Item"), capital("item")]).toEqual(["Sold", "item", "Item"]);
+    expect([t("Sold||items"), small("Item")]).toEqual(["Sold", "item"]);
   });
 });

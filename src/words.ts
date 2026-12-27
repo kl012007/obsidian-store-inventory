@@ -27,8 +27,6 @@ export function t(text: string | TemplateStringsArray, ...values: unknown[]): st
 /** In the middle of a sentence. */
 export const small = (word: string): string => word.toLocaleLowerCase(isTurkish() ? "tr" : "en");
 
-export const capital = (word: string): string => word.slice(0, 1).toLocaleUpperCase(isTurkish() ? "tr" : "en") + word.slice(1);
-
 /** To know what was made in another language than the one it is in now. */
 export function inLanguage<T>(language: Language, run: () => T): T {
   const before = chosen;

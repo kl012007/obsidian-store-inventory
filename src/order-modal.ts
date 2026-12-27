@@ -7,6 +7,7 @@ import type { Store } from "./store";
 import type StorePlugin from "./main";
 import { cents, clock, Line, Method, METHOD, METHODS, numberOf, Order, settle, stateOf, sumsOf } from "./order";
 import { isMeasured, money, parseCount, parseMoney, showCount, tidy, typedCount, typedPrice } from "./money";
+import { sumRows } from "./vat";
 import { locale, small, t } from "./words";
 
 interface DraftLine extends Omit<Line, "price"> {
@@ -64,6 +65,8 @@ export class OrderModal extends Modal {
   private get included(): boolean {
     return this.before ? this.before.included : this.store.vatIncluded;
   }
+  /** Whether something without a rate is missing one. */
+  private taxed = false;
   private money = (n: number): string => money(n, this.currency, locale());
 
   // An order that wasn't finished is still there when the window opens again.
@@ -115,6 +118,7 @@ export class OrderModal extends Modal {
         });
       });
     }
+    this.taxed = before ? !!before.taxed || before.lines.some((l) => l.vat !== undefined) : this.store.usesVat;
     this.said = el.createDiv("stinv-order-said");
     this.docs = null;
 
@@ -216,7 +220,7 @@ export class OrderModal extends Modal {
     else {
       const { sell, buy, vat } = this.store.goodsOf(props);
       const unit = textIn(props.unit);
-      line = { item, title: this.store.title(file), quantity: 1, ...(unit ? { unit } : {}), text: sell === undefined ? "" : this.typed(sell), ...(buy !== undefined ? { buy } : {}), ...(vat ? { vat } : {}) };
+      line = { item, title: this.store.title(file), quantity: 1, ...(unit ? { unit } : {}), text: sell === undefined ? "" : this.typed(sell), ...(buy !== undefined ? { buy } : {}), ...(vat !== undefined ? { vat } : {}) };
       this.draft.lines.push(line);
     }
     this.keep();
@@ -254,6 +258,7 @@ export class OrderModal extends Modal {
       const name = row.createDiv("stinv-order-name");
       name.createDiv({ cls: "stinv-search-title", text: line.title });
       const left = name.createDiv("stinv-search-meta");
+      if (this.taxed && this.rateOf(line) === undefined) name.createDiv({ cls: "stinv-search-meta is-wrong", text: t("No VAT rate") });
       const steps = row.createDiv("stinv-order-steps");
       const step = (icon: string, label: string, by: number) => {
         const b = steps.createEl("button", { cls: "clickable-icon", type: "button", attr: { "aria-label": label } });
@@ -313,7 +318,16 @@ export class OrderModal extends Modal {
   // The money
 
   private get lines(): Line[] {
-    return this.draft.lines.map(({ text, ...l }) => ({ ...l, price: parseMoney(text)?.price ?? 0 }));
+    return this.draft.lines.map(({ text, vat: _, ...l }) => {
+      const vat = this.rateOf({ ...l, text, vat: _ });
+      return { ...l, price: parseMoney(text)?.price ?? 0, ...(vat !== undefined ? { vat } : {}) };
+    });
+  }
+  /** Until it is sold, what the store says now counts. After that an order keeps the rate it had. */
+  private rateOf(line: DraftLine): number | undefined {
+    const file = this.before ? null : (this.store.notes().get(line.item) ?? this.store.byCode(line.item));
+    const props = file && this.store.props(file);
+    return props ? this.store.rateOf(props).vat : line.vat;
   }
   private given(): Partial<Record<Method, number>> {
     return Object.fromEntries(METHODS.flatMap((m) => (parseMoney(this.draft.given[m])?.price ? [[m, parseMoney(this.draft.given[m])?.price]] : [])));
@@ -353,17 +367,13 @@ export class OrderModal extends Modal {
     const { sums, due, go, draft, before } = this;
     if (!go) return;
     const given = this.given();
-    const s = sumsOf({ lines: this.lines, included: this.included, payments: given });
+    const s = sumsOf({ lines: this.lines, included: this.included, payments: given, taxed: this.taxed });
     sums.empty();
-    const row = (name: string, n: number, cls = "") => {
-      const r = sums.createDiv(cls);
-      r.createSpan({ text: name });
-      r.createSpan({ text: this.money(n) });
-    };
-    if (s.vat && !this.included) row(t("Before VAT"), s.net);
-    if (s.vat && !this.included) row(t("VAT"), s.vat);
-    row(t("Total"), s.total, "is-total");
-    if (s.vat && this.included) row(t("VAT in it"), s.vat);
+    for (const { text, amount, kind } of sumRows(s, this.included)) {
+      const r = sums.createDiv(kind ? `is-${kind}` : "");
+      r.createSpan({ text });
+      r.createSpan({ text: this.money(amount) });
+    }
 
     let text = "";
     let wrong = false;
@@ -394,7 +404,8 @@ export class OrderModal extends Modal {
     } catch (e) {
       return void new Notice((e as Error).message);
     }
-    const { change: _, customer: _c, ...rest } = before ?? { id: crypto.randomUUID(), at: now.getTime(), date: clock(now), currency: store.currency, included: store.vatIncluded, seller: this.plugin.deviceName };
+    const start: Omit<Order, "lines" | "payments"> = before ?? { id: crypto.randomUUID(), at: now.getTime(), date: clock(now), currency: store.currency, included: store.vatIncluded, ...(this.taxed ? { taxed: true } : {}), seller: this.plugin.deviceName };
+    const { change: _, customer: _c, ...rest } = start;
     await this.finish({ ...rest, lines, ...paid, ...(draft.customer.trim() ? { customer: draft.customer.trim() } : {}) } as Order);
   }
 

@@ -25,10 +25,12 @@ export class StoreSettingTab extends PluginSettingTab {
     );
     new Setting(el).setName(t("Stores")).setHeading();
     for (const config of s.stores) {
-      const n = plugin.storeById(config.id)?.entries().length ?? 0;
+      const its = plugin.storeById(config.id);
+      const n = its?.entries().length ?? 0;
+      const lost = its?.lostRates ?? [];
       new Setting(el)
         .setName(config.name)
-        .setDesc([t`${n} item${n === 1 ? "" : "s"}`, t`in ${config.folder}`, config.sync ? "" : t("only on this device")].filter(Boolean).join(" · "))
+        .setDesc([t`${n} item${n === 1 ? "" : "s"}`, t`in ${config.folder}`, config.sync ? "" : t("only on this device"), lost.length ? t`VAT rate for a category with no items: ${lost.join(", ")}` : ""].filter(Boolean).join(" · "))
         .addExtraButton((b) => b.setIcon("pencil").setTooltip(t("Change this store")).onClick(() => new StoreModal(plugin, config, redraw).open()));
     }
     for (const { folder, count } of plugin.strays()) {

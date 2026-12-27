@@ -21,7 +21,7 @@ export interface Line {
   price: number;
   /** What one was bought for, if that was known. */
   buy?: number;
-  /** In percent. */
+  /** In percent, as it was when it was sold. Without one nobody had said what it is, which isn't the same as 0. */
   vat?: number;
 }
 
@@ -38,6 +38,8 @@ export interface Order {
   currency?: string;
   /** Whether prices have the VAT in them. Otherwise it comes on top. */
   included: boolean;
+  /** The store uses VAT, so a line without a rate is missing one. */
+  taxed?: boolean;
   /** What was in it is back in stock. */
   cancelled?: boolean;
   customer?: string;
@@ -48,10 +50,21 @@ export interface Order {
 export const cents = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
 const sum = (all: number[]): number => cents(all.reduce((a, b) => a + b, 0));
 
+/** What was sold at one rate. */
+export interface RateSum {
+  /** Undefined for what should have had one. */
+  rate?: number;
+  net: number;
+  vat: number;
+  total: number;
+}
+
 export interface Sums {
   /** Before VAT. */
   net: number;
   vat: number;
+  /** For each rate, the lowest first. Empty if there is no VAT at all. */
+  rates: RateSum[];
   /** What the customer pays. */
   total: number;
   /** How many things. Something that is weighed counts as one. */
@@ -64,17 +77,20 @@ export interface Sums {
 }
 
 /** VAT is worked out for each rate as a whole, as on a bill, and not for each line. */
-export function sumsOf({ lines, included, payments }: Pick<Order, "lines" | "included" | "payments">): Sums {
-  const rates = new Map<number, number>();
-  for (const l of lines) rates.set(l.vat ?? 0, (rates.get(l.vat ?? 0) ?? 0) + cents(l.price * l.quantity));
-  const listed = sum([...rates.values()]);
-  const vat = sum([...rates].map(([rate, amount]) => cents(included ? (amount * rate) / (100 + rate) : (amount * rate) / 100)));
-  const net = cents(included ? listed - vat : listed);
-  const total = cents(net + vat);
+export function sumsOf({ lines, included, payments, taxed }: Pick<Order, "lines" | "included" | "payments" | "taxed">): Sums {
+  const listedAt = new Map<number | undefined, number>();
+  for (const l of lines) listedAt.set(l.vat, (listedAt.get(l.vat) ?? 0) + cents(l.price * l.quantity));
+  const rates = [...listedAt].map(([rate, n]): RateSum => {
+    const amount = cents(n);
+    const vat = cents(included ? (amount * (rate ?? 0)) / (100 + (rate ?? 0)) : (amount * (rate ?? 0)) / 100);
+    return { rate, net: cents(included ? amount - vat : amount), vat, total: cents(included ? amount : amount + vat) };
+  }).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101));
+  const [net, vat, total] = [sum(rates.map((r) => r.net)), sum(rates.map((r) => r.vat)), sum(rates.map((r) => r.total))];
   const paid = sum(METHODS.map((m) => payments[m] ?? 0));
   const known = lines.every((l) => l.buy !== undefined);
   return {
     net, vat, total, paid,
+    rates: taxed || lines.some((l) => l.vat !== undefined) ? rates : [],
     count: lines.reduce((n, l) => n + (Number.isInteger(l.quantity) ? l.quantity : 1), 0),
     due: Math.max(0, cents(total - paid)),
     ...(known ? { profit: cents(net - sum(lines.map((l) => (l.buy ?? 0) * l.quantity))) } : {}),
@@ -142,13 +158,13 @@ export function readOrder(props: Props | undefined | null): Order | null {
     const [item, price, quantity] = [text(l?.item), amount(l?.price), amount(l?.quantity)];
     if (!item || price === undefined || !quantity) return [];
     const [buy, vat, unit] = [amount(l?.buy), amount(l?.vat), text(l?.unit, 20)];
-    return [{ item, title: text(l?.title) ?? item, quantity: tidy(quantity), ...(unit ? { unit } : {}), price, ...(buy !== undefined ? { buy } : {}), ...(vat ? { vat } : {}) }];
+    return [{ item, title: text(l?.title) ?? item, quantity: tidy(quantity), ...(unit ? { unit } : {}), price, ...(buy !== undefined ? { buy } : {}), ...(vat !== undefined && vat <= 100 ? { vat } : {}) }];
   });
   const payments: Order["payments"] = {};
   for (const m of METHODS) if (amount(o.payments?.[m])) payments[m] = o.payments?.[m];
   const [currency, customer, seller] = [text(o.currency, 3), text(o.customer), text(o.seller, 100)];
   return {
-    id: String(props.orderId ?? o.id), at: o.at as number, date: String(o.date), lines, payments, included: o.included !== false,
+    id: String(props.orderId ?? o.id), at: o.at as number, date: String(o.date), lines, payments, included: o.included !== false, ...(o.taxed === true ? { taxed: true } : {}),
     ...(amount(o.change) ? { change: o.change } : {}), ...(currency ? { currency } : {}), ...(o.cancelled === true ? { cancelled: true } : {}),
     ...(customer ? { customer } : {}), ...(seller ? { seller } : {}),
   };
@@ -163,6 +179,7 @@ export function soldIn(orders: Order[]): Map<string, number> {
 
 export interface Report extends Record<Method, number> {
   currency: string;
+  rates: RateSum[];
   orders: number;
   count: number;
   total: number;
@@ -179,10 +196,16 @@ export function reportOf(orders: Order[]): Report[] {
   for (const o of orders) {
     if (o.cancelled) continue;
     const currency = o.currency ?? "";
-    const r = all.get(currency) ?? { currency, orders: 0, count: 0, total: 0, vat: 0, due: 0, profit: 0, unknown: 0, cash: 0, card: 0, transfer: 0, other: 0 };
+    const r = all.get(currency) ?? { currency, rates: [], orders: 0, count: 0, total: 0, vat: 0, due: 0, profit: 0, unknown: 0, cash: 0, card: 0, transfer: 0, other: 0 };
     all.set(currency, r);
     const s = sumsOf(o);
     r.orders++;
+    for (const one of s.rates) {
+      const same = r.rates.find((x) => x.rate === one.rate);
+      if (same) for (const k of ["net", "vat", "total"] as const) same[k] = cents(same[k] + one[k]);
+      else r.rates.push({ ...one });
+    }
+    r.rates.sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101));
     for (const k of ["count", "total", "vat", "due"] as const) r[k] = cents(r[k] + s[k]);
     for (const m of METHODS) r[m] = cents(r[m] + (o.payments[m] ?? 0));
     if (s.profit === undefined) r.unknown++;
@@ -202,7 +225,7 @@ export function inPeriod(date: string, period: Period, now = new Date()): boolea
   return date.slice(0, 10) > clock(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)).slice(0, 10);
 }
 
-/** A percentage, or undefined if it isn't one. "%20" and "20 %" are fine too. */
+/** A percentage, or undefined if it isn't one. A sign before or after it is fine. */
 export function parseRate(v: unknown): number | undefined {
   const s = String(v ?? "").replace(/[%\s]/g, "").replace(",", ".");
   const n = s ? Number(s) : NaN;

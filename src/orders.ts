@@ -6,6 +6,7 @@ import { orderHas, ordersFile } from "./order-file";
 import { day, money, showCount } from "./money";
 import { safeName } from "./sync-core";
 import { today } from "./item";
+import { percent, sumRows } from "./vat";
 import { locale, small, t } from "./words";
 
 export const ORDERS = "stinv-orders";
@@ -59,7 +60,9 @@ export class OrderCard extends MarkdownRenderChild {
         void this.plugin.openItem(item);
       });
       else title.createSpan({ text: l.title });
-      if (l.quantity !== 1) title.createDiv({ cls: "stinv-card-facts", text: `${showCount(l.quantity, l.unit, locale())} × ${amount(l.price)}` });
+      const facts = [l.quantity !== 1 ? `${showCount(l.quantity, l.unit, locale())} × ${amount(l.price)}` : "", s.rates.length > 1 && l.vat !== undefined ? `${t("VAT")} ${percent(l.vat)}` : ""].filter(Boolean);
+      if (facts.length) title.createDiv({ cls: "stinv-card-facts", text: facts.join(" · ") });
+      if (s.rates.length && l.vat === undefined) title.createDiv({ cls: "stinv-card-facts is-wrong", text: t("No VAT rate") });
       row.createDiv({ text: amount(cents(l.price * l.quantity)) });
     }
     const sums = card.createDiv("stinv-order-sums");
@@ -68,10 +71,7 @@ export class OrderCard extends MarkdownRenderChild {
       r.createSpan({ text });
       r.createSpan({ text: amount(n) });
     };
-    if (s.vat && !order.included) row(t("Before VAT"), s.net);
-    if (s.vat && !order.included) row(t("VAT"), s.vat);
-    row(t("Total"), s.total, "is-total");
-    if (s.vat && order.included) row(t("VAT in it"), s.vat);
+    for (const { text, amount: n, kind } of sumRows(s, order.included)) row(text, n, kind ? `is-${kind}` : "");
     for (const m of METHODS) if (order.payments[m]) row(t(METHOD[m]), order.payments[m] as number);
     if (order.change) row(t("Given back"), order.change);
     if (s.due) row(t("Still to pay"), s.due, "is-wrong");
@@ -189,9 +189,9 @@ export class OrdersView extends ItemView {
   private drawStats(orders: Order[], store: Store): void {
     const reports = reportOf(orders);
     const language = locale();
-    const sum = (k: Exclude<keyof Report, "currency">) => reports.filter((r) => r[k] || reports.length === 1).map((r) => money(r[k], r.currency || undefined, language)).join(" + ") || money(0, store.currency, language);
+    const sum = (k: Exclude<keyof Report, "currency" | "rates">) => reports.filter((r) => r[k] || reports.length === 1).map((r) => money(r[k], r.currency || undefined, language)).join(" + ") || money(0, store.currency, language);
     const count = (k: "orders" | "count") => String(reports.reduce((n, r) => n + r[k], 0));
-    const some = (k: Exclude<keyof Report, "currency">) => reports.some((r) => r[k]);
+    const some = (k: Exclude<keyof Report, "currency" | "rates">) => reports.some((r) => r[k]);
     const stat = (value: string, text: string, cls = "") => {
       const box = this.stats.createDiv(`stinv-stat ${cls}`);
       box.createDiv({ cls: "stinv-stat-n", text: value });
@@ -205,6 +205,14 @@ export class OrdersView extends ItemView {
     if (some("vat")) stat(sum("vat"), t("VAT"));
     const unknown = reports.reduce((n, r) => n + r.unknown, 0);
     if (orders.length > unknown && some("profit")) stat(sum("profit"), unknown ? t`profit, without ${unknown} order${unknown > 1 ? "s" : ""} with no buy price` : t("profit after VAT"));
+    for (const { rates, currency } of reports) {
+      if (!rates.some((r) => r.rate === undefined) && rates.length < 2) continue;
+      const line = this.stats.createDiv("stinv-orders-rates");
+      for (const r of rates) {
+        const missing = r.rate === undefined;
+        line.createSpan({ cls: missing ? "is-wrong" : "", text: missing ? `${t("Sold with no VAT rate")}: ${money(r.total, currency || undefined, language)}` : `${t("VAT")} ${percent(r.rate ?? 0)}: ${money(r.vat, currency || undefined, language)}` });
+      }
+    }
   }
 
   private row(file: TFile, order: Order): void {

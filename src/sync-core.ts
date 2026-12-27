@@ -227,7 +227,7 @@ const shallow = (v: unknown, left = 8): boolean => !v || typeof v !== "object" |
 /** A file name that works on every system, with no folders and no hidden files. */
 export function safeName(s: string): string {
   const clean = s.replace(/[\x00-\x1f\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").replace(/^[.\s]+/, "");
-  // Phones allow 255 bytes, and Turkish letters take two each. Some room is left for " (Author)" and ".md".
+  // Phones allow 255 bytes, and Turkish letters take two each. Some room is left for " (Brand)" and ".md".
   let name = "";
   let bytes = 0;
   for (const c of clean) {

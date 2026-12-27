@@ -139,16 +139,16 @@ describe("two devices", () => {
 
   it("keep both people's edits from while they were apart", async () => {
     await pair();
-    await a.write(PATH, note({ rating: 1, status: "to read" }, "## Review\n\n## Notes"));
+    await a.write(PATH, note({ grade: 1, status: "ordered" }, "## Remarks\n\n## Notes"));
     await wait();
     await reconnect(async () => {
-      await a.write(PATH, note({ rating: 5, status: "to read" }, "## Review\nLoved it\n\n## Notes"));
+      await a.write(PATH, note({ grade: 5, status: "ordered" }, "## Remarks\nLoved it\n\n## Notes"));
       await wait(10);
-      await b.write(PATH, note({ rating: 1, status: "reading" }, "## Review\n\n## Notes\nLent to Ali"));
+      await b.write(PATH, note({ grade: 1, status: "arrived" }, "## Remarks\n\n## Notes\nAsk Ali"));
     });
     for (const d of [a, b]) {
-      expect(props(d)).toMatchObject({ rating: 5, status: "reading" });
-      expect(d.text(PATH)).toMatch(/Loved it[^]*Lent to Ali/);
+      expect(props(d)).toMatchObject({ grade: 5, status: "arrived" });
+      expect(d.text(PATH)).toMatch(/Loved it[^]*Ask Ali/);
     }
   });
 
@@ -248,9 +248,9 @@ describe("deleting", () => {
     await a.remove(PATH);
     await reconnect();
     expect([a.notes(), b.notes()]).toEqual([[], [PATH]]);
-    await b.write(PATH, note({ rating: 5 }));
+    await b.write(PATH, note({ grade: 5 }));
     await wait();
-    expect(props(a)).toMatchObject({ rating: 5 });
+    expect(props(a)).toMatchObject({ grade: 5 });
   });
 
   it("can be undone from the trash on the device that followed", async () => {
@@ -265,9 +265,9 @@ describe("deleting", () => {
 
   it("counts right after the item arrived", async () => {
     await share();
-    await a.write(PATH, note({ rating: 3 }));
+    await a.write(PATH, note({ grade: 3 }));
     await wait(3400); // it is there, but b hasn't looked at it again yet
-    expect(props(b)).toMatchObject({ rating: 3 });
+    expect(props(b)).toMatchObject({ grade: 3 });
     await b.remove(PATH);
     await reconnect();
     expect([a.notes(), b.notes()]).toEqual([[], []]);
@@ -288,12 +288,12 @@ describe("deleting", () => {
   it("doesn't happen to a note that was moved out of the store, which can also come back", async () => {
     await share();
     a.vault.rename(a.vault.getFileByPath(PATH)!, "Archive/T.md");
-    await b.write(PATH, note({ rating: 4 }));
+    await b.write(PATH, note({ grade: 4 }));
     await reconnect();
     expect([a.notes(), b.notes()]).toEqual([[], [PATH]]);
     a.vault.rename(a.vault.getFileByPath("Archive/T.md")!, PATH);
     await reconnect();
-    expect(props(a)).toMatchObject({ rating: 4 });
+    expect(props(a)).toMatchObject({ grade: 4 });
   });
 
   it("counts while LAN Link is turned off", async () => {
@@ -323,10 +323,10 @@ describe("photos", () => {
   };
 
   it("travel along, to whatever folder the other device uses", async () => {
-    await pair({}, { stores: [{ ...readSettings(null).stores[0], folder: "Kitaplar", names: "tr" }] });
+    await pair({}, { stores: [{ ...readSettings(null).stores[0], folder: "Depo", names: "tr" }] });
     await withPhoto("c.jpg");
-    expect(props(b, "Kitaplar/Ürünler/T.md").photo).toBe("[[Kitaplar/Fotoğraflar/c.jpg]]");
-    expect((b.vault.files.get("Kitaplar/Fotoğraflar/c.jpg")?.data as ArrayBuffer).byteLength).toBe(300_000);
+    expect(props(b, "Depo/Ürünler/T.md").photo).toBe("[[Depo/Fotoğraflar/c.jpg]]");
+    expect((b.vault.files.get("Depo/Fotoğraflar/c.jpg")?.data as ArrayBuffer).byteLength).toBe(300_000);
     expect(props(a).photo).toBe("[[Store/Photos/c.jpg]]");
   });
 

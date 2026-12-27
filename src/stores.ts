@@ -2,13 +2,16 @@ import { normalizePath } from "obsidian";
 import { fold } from "./codes";
 import { codeOfCurrency, parseCount } from "./money";
 import { parseRate } from "./order";
+import { type CategoryRate, readRates } from "./vat";
 import { inLanguage, t } from "./words";
 
 /** How a store sells. The same on every device, so whoever changed it last decides. */
 export interface Terms {
   currency?: string;
-  /** In percent, for every item that doesn't say its own. */
+  /** In percent, for items that have no rate of their own and none from their category. */
   vat?: number;
+  /** For each category that has one. Undefined if nobody ever chose any, also on older devices. */
+  rates?: CategoryRate[];
   /** Prices don't have the VAT in them. */
   vatOnTop?: boolean;
   /** With this many or fewer left, an item is low, unless it says its own number. */
@@ -46,24 +49,28 @@ export const MAIN = "main";
 /** From storage or another device, so checked. */
 export function readTerms(x: Partial<Terms> | null | undefined): Terms {
   const [currency, vat, low] = [codeOfCurrency(x?.currency), parseRate(x?.vat), parseCount(x?.low, "en")];
+  const rates = readRates(x?.rates);
   return {
-    ...(currency ? { currency } : {}), ...(vat ? { vat } : {}), ...(x?.vatOnTop === true ? { vatOnTop: true } : {}), ...(low !== null && low >= 0 ? { low } : {}),
+    ...(currency ? { currency } : {}), ...(vat !== undefined ? { vat } : {}), ...(rates ? { rates } : {}), ...(x?.vatOnTop === true ? { vatOnTop: true } : {}), ...(low !== null && low >= 0 ? { low } : {}),
     // Far beyond any clock, nobody could change it any more.
     ...(typeof x?.changed === "number" && x.changed > 0 && x.changed < 1e15 ? { changed: x.changed } : {}),
   };
 }
-const sameTerms = (a: Terms, b: Terms): boolean => a.currency === b.currency && a.vat === b.vat && !!a.vatOnTop === !!b.vatOnTop && a.low === b.low;
+const sameTerms = (a: Terms, b: Terms): boolean => a.currency === b.currency && a.vat === b.vat && !!a.vatOnTop === !!b.vatOnTop && a.low === b.low && JSON.stringify(readRates(a.rates)) === JSON.stringify(readRates(b.rates));
 
 export function withTerms(config: StoreConfig, terms: Terms): StoreConfig {
-  const { currency: _c, vat: _v, vatOnTop: _o, low: _l, changed: _w, ...rest } = config;
+  const { currency: _c, vat: _v, rates: _r, vatOnTop: _o, low: _l, changed: _w, ...rest } = config;
   return { ...rest, ...readTerms(terms) };
 }
 /** As it was changed here. */
 export const changeTerms = (config: StoreConfig, terms: Terms): StoreConfig =>
   sameTerms(config, terms) ? config : withTerms(config, { ...terms, changed: Math.max(Date.now(), (config.changed ?? 0) + 1) });
-/** As another device has it, if that is later. Null if nothing changes. */
-export const followTerms = (config: StoreConfig, offer: Offer): StoreConfig | null =>
-  config.sync && offer.sync && (offer.changed ?? 0) > (config.changed ?? 0) ? withTerms(config, offer) : null;
+/** As another device has it, if that is later. Null if nothing changes. A device that knows no rates for categories never takes them away. */
+export function followTerms(config: StoreConfig, offer: Offer): StoreConfig | null {
+  if (!config.sync || !offer.sync) return null;
+  if ((offer.changed ?? 0) > (config.changed ?? 0)) return withTerms(config, { ...offer, rates: offer.rates ?? config.rates });
+  return offer.rates && !config.rates ? { ...config, rates: offer.rates } : null;
+}
 /**
  * For a store that was just made with a guessed currency. It gives way to any that somebody chose, and of several
  * guesses the first one stays, so that a phone that is added later doesn't bring another currency along.

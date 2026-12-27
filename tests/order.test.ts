@@ -15,7 +15,7 @@ const order = (more: Partial<Order> = {}): Order => ({
 
 describe("what an order adds up to", () => {
   it("knows how a payment was split", () => {
-    expect(sumsOf(order())).toEqual({ net: 500, vat: 0, total: 500, count: 2, paid: 500, due: 0 });
+    expect(sumsOf(order())).toEqual({ net: 500, vat: 0, total: 500, count: 2, paid: 500, due: 0, rates: [] });
     expect(stateOf(order())).toBe("paid");
     expect(stateOf(order({ payments: { cash: 200 } }))).toBe("unpaid");
     expect(sumsOf(order({ payments: { cash: 200 } })).due).toBe(300);

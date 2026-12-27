@@ -6,6 +6,7 @@ import { money, parseCount, parseMoney, showCount, typedCount, typedPrice } from
 import { cents, parseRate, sumsOf } from "./order";
 import type { GoodsChange } from "./store";
 import type { Props } from "./sync-core";
+import { rateText } from "./vat";
 import { locale, t } from "./words";
 
 /** The block at the top of an item's note: its photo and details, and fields that change its stock and prices. */
@@ -131,16 +132,21 @@ export class ItemCard extends MarkdownRenderChild {
     };
     amount(t("Sell price"), g.sell, "sell");
     amount(t("Buy price"), g.buy, "buy");
-    if (store.vat !== undefined || p.vat !== undefined) {
-      field(cell(t("VAT %")), t("VAT in percent"), typedCount(g.vat ?? 0, language), "0", (typed) => {
+    if (store.usesVat) {
+      const rate = store.rateOf(p);
+      const own = rate.from === "item";
+      const shown = rate.vat === undefined ? "" : typedCount(rate.vat, language);
+      const value = cell(t("VAT %"));
+      // What isn't its own is only shown in grey, so that it can still change with the category or the store.
+      field(value, t("VAT in percent"), own ? shown : "", shown || "–", (typed) => {
         const rate = parseRate(typed);
         if (typed && rate === undefined) {
           new Notice(t("VAT is a percentage from 0 to 100."));
           return again();
         }
-        // The store's own rate isn't written down, so that it can still change.
-        save({ vat: rate === undefined || rate === store.vat ? null : rate });
+        save({ vat: rate ?? null });
       });
+      value.parentElement?.createDiv({ cls: `stinv-stat-text ${rate.vat === undefined ? "is-wrong" : ""}`, text: rateText(rate, textIn(p.category)) });
     }
     const sold = store.soldOf(p);
     const foot = main.createDiv("stinv-goods-foot");

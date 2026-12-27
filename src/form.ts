@@ -10,6 +10,7 @@ import { parseCount, parseMoney, typedCount, typedPrice } from "./money";
 import { parseRate } from "./order";
 import type { GoodsChange, Picture, Store } from "./store";
 import { storePicker } from "./store-modal";
+import { rateFor, rateText } from "./vat";
 import { locale, t } from "./words";
 
 /** Offers what other items have, so that "Drinks" doesn't get a second spelling. */
@@ -42,6 +43,7 @@ export class FormModal extends Modal {
   private photoBox!: HTMLElement;
   private inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement>();
   private hint: HTMLElement | null = null;
+  private rateHint: HTMLElement | null = null;
   private goods: Partial<Record<Typed, string>> = {};
   /** The barcode that was looked up last. */
   private asked = "";
@@ -119,18 +121,18 @@ export class FormModal extends Modal {
     const now: Partial<Goods> = file ? store.goodsOf(store.props(file) ?? {}) : { stock: Math.max(1, item.barcode ? this.plugin.sync.waiting(item.barcode, store.id) : 0), low: store.low };
     const counted = (n: number | undefined) => (n === undefined ? "" : typedCount(n, language));
     const priced = (n: number | undefined) => (n === undefined ? "" : typedPrice(n, language));
-    const own = file ? store.props(file)?.vat : undefined;
-    const start: Record<Typed, string> = { stock: counted(now.stock), low: counted(now.low), sell: priced(now.sell), buy: priced(now.buy), vat: own === undefined || own === null ? "" : counted(now.vat) };
+    const own = parseRate(file ? store.props(file)?.vat : undefined);
+    const start: Record<Typed, string> = { stock: counted(now.stock), low: counted(now.low), sell: priced(now.sell), buy: priced(now.buy), vat: counted(own) };
     const typed = (key: Typed, name: string, hint = "") => {
       this.goods[key] ??= start[key];
-      field(grid, `goods-${key}`, name, this.goods[key] ?? "", (v) => (this.goods[key] = v), { mode: "decimal", hint });
+      return field(grid, `goods-${key}`, name, this.goods[key] ?? "", (v) => (this.goods[key] = v), { mode: "decimal", hint });
     };
     const money = (name: string) => (store.currency ? `${name} (${store.currency})` : name);
 
     let grid = el.createDiv("stinv-form-fields is-grid");
     typed("sell", money(t("Sell price")));
     typed("buy", money(t("Buy price")), t("For the profit"));
-    typed("vat", t("VAT %"), store.vat === undefined ? "–" : counted(store.vat));
+    this.rateHint = typed("vat", t("VAT %")).createDiv("stinv-field-hint");
     typed("stock", t("In stock"), "0");
     typed("low", t("Low stock at"), t("No warning"));
     text(grid, "unit", t("Unit"), { hint: t("pcs"), values: used("unit", [t("pcs"), "kg", "g", "l", "m", t("box"), t("pack")]) });
@@ -141,6 +143,8 @@ export class FormModal extends Modal {
     text(grid, "location", t("Location"), { hint: t("Such as Shelf 3"), values: used("location") });
     text(grid, "sku", t("Stock code"), { hint: t("Your own code") });
     text(grid, "url", t("Link"), { mode: "url" });
+    for (const key of ["goods-vat", "category"]) this.inputs.get(key)?.addEventListener("input", () => this.showRate());
+    this.showRate();
     if (!file) text(el, "description", t("Description"), { long: true });
 
     const foot = el.createDiv("stinv-form-foot");
@@ -148,6 +152,19 @@ export class FormModal extends Modal {
     go.addEventListener("click", () => void this.save(go));
     // Obsidian itself moves to the first button right after this.
     if (!Platform.isMobile && !item.title) window.setTimeout(() => this.inputs.get("title")?.focus());
+  }
+
+  /** Says which rate counts, also while the category is being typed. */
+  private showRate(): void {
+    const { store, item, rateHint } = this;
+    const own = parseRate(this.goods.vat);
+    const rate = rateFor(store.terms, item.category, own);
+    const without = rateFor(store.terms, item.category).vat;
+    const input = this.inputs.get("goods-vat");
+    if (input) input.placeholder = without === undefined ? "–" : typedCount(without, locale());
+    const open = rate.vat === undefined && store.usesVat;
+    rateHint?.setText(rate.vat !== undefined || open ? rateText(rate, item.category) : "");
+    rateHint?.toggleClass("is-wrong", open);
   }
 
   private drawPhotoBox(): void {
@@ -201,6 +218,7 @@ export class FormModal extends Modal {
           if (this.item[key] || !found[key] || !input) continue;
           input.value = this.item[key] = found[key];
         }
+        this.showRate();
         const url = httpsUrl(found.photos?.[0]);
         if (url && !this.shown) {
           this.item.photos = found.photos;
@@ -219,7 +237,7 @@ export class FormModal extends Modal {
   private readGoods(): GoodsChange {
     const { store, file } = this;
     const now: Partial<Goods> = file ? store.goodsOf(store.props(file) ?? {}) : {};
-    const own = file ? store.props(file)?.vat : undefined;
+    const own = parseRate(file ? store.props(file)?.vat : undefined);
     const out: GoodsChange = {};
     const read = (key: Typed, parse: (s: string) => number | null | undefined, wrong: (s: string) => string, before: unknown) => {
       const typed = this.goods[key]?.trim() ?? "";

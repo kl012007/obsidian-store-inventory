@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baseOf, baseTag, ItemRecord, Joiner, merge, parseRecord, plan, safeName, Side, stampOf, toParts } from "../src/sync-core";
 
-const rec = (r: Partial<ItemRecord> = {}): ItemRecord => ({ id: "x", name: "Book", props: { title: "T" }, body: "start", mtime: 1, ...r });
+const rec = (r: Partial<ItemRecord> = {}): ItemRecord => ({ id: "x", name: "Tea", props: { title: "T" }, body: "start", mtime: 1, ...r });
 const s = (r: ItemRecord) => stampOf(r);
 const start = rec();
 const base = baseOf(start);
@@ -74,10 +74,10 @@ describe("merge", () => {
   });
 
   it("keeps edits to different properties from both sides, also a removal", () => {
-    const from = rec({ props: { status: "to read", rating: 1, note: "x" } });
-    const phone = rec({ props: { status: "to read", rating: 5 }, mtime: 2 });
-    const laptop = rec({ props: { status: "reading", rating: 1, note: "x" }, mtime: 3 });
-    for (const m of [merge(phone, laptop, baseOf(from)), merge(laptop, phone, baseOf(from))]) expect(m.props).toEqual({ status: "reading", rating: 5 });
+    const from = rec({ props: { status: "ordered", grade: 1, note: "x" } });
+    const phone = rec({ props: { status: "ordered", grade: 5 }, mtime: 2 });
+    const laptop = rec({ props: { status: "arrived", grade: 1, note: "x" }, mtime: 3 });
+    for (const m of [merge(phone, laptop, baseOf(from)), merge(laptop, phone, baseOf(from))]) expect(m.props).toEqual({ status: "arrived", grade: 5 });
   });
 
   it("takes the newer value when both changed one property, but never an empty one", () => {
@@ -87,9 +87,9 @@ describe("merge", () => {
   });
 
   it("puts lines that only one side has where that side had them", () => {
-    const from = "## Review\n\n## Quotes\n\n## Notes";
-    const m = merge(rec({ body: from.replace("## Quotes", "Good\n\n## Quotes"), mtime: 1 }), rec({ body: `${from}\nLent to Ali`, mtime: 2 }));
-    expect(m.body).toBe("## Review\n\nGood\n\n## Quotes\n\n## Notes\nLent to Ali\n");
+    const from = "## Remarks\n\n## Quotes\n\n## Notes";
+    const m = merge(rec({ body: from.replace("## Quotes", "Good\n\n## Quotes"), mtime: 1 }), rec({ body: `${from}\nAsk Ali`, mtime: 2 }));
+    expect(m.body).toBe("## Remarks\n\nGood\n\n## Quotes\n\n## Notes\nAsk Ali\n");
   });
 
   it("keeps every line of both, in order, and changes nothing when an original is merged in again", () => {
