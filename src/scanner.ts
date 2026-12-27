@@ -21,6 +21,13 @@ export interface Selling {
   add(code: string): { title: string; said: string; ok: boolean };
 }
 
+/** Someone who wants the number of one barcode, such as a form. Nothing is added or counted. */
+export interface Reading {
+  title: string;
+  /** Called once: with the code, or with null when the scanner was closed without one. */
+  done(code: string | null): void;
+}
+
 /**
  * Scans barcodes with live video, or with photos where video isn't allowed.
  * Obsidian for Android has no camera permission, so live video doesn't work
@@ -29,6 +36,8 @@ export interface Selling {
 export class ScanModal extends Modal {
   private stream: MediaStream | null = null;
   private done = false;
+  /** What was scanned, if it was for a form. */
+  private code: string | null = null;
   private last = { code: "", at: 0 };
   private hint!: HTMLElement;
   private results!: HTMLElement;
@@ -36,14 +45,14 @@ export class ScanModal extends Modal {
   private labels: LabelEditor | null = null;
   private changes: EventRef | null = null;
 
-  constructor(private plugin: StorePlugin, private selling?: Selling) {
+  constructor(private plugin: StorePlugin, private selling?: Selling, private reading?: Reading) {
     super(plugin.app);
   }
 
   onOpen(): void {
     const { settings } = this.plugin;
     this.modalEl.addClass("stinv-scan");
-    this.setTitle(this.selling ? t("Scan what you sell") : t("Scan a barcode"));
+    this.setTitle(this.reading ? this.reading.title : this.selling ? t("Scan what you sell") : t("Scan a barcode"));
 
     const into = this.contentEl.createDiv();
     this.frame = this.contentEl.createDiv("stinv-scan-frame");
@@ -65,21 +74,24 @@ export class ScanModal extends Modal {
     button.createSpan({ text: Platform.isMobile ? t("Take a photo of the barcode") : t("Choose a photo") });
     button.addEventListener("click", () => photo.click());
 
-    const none = this.contentEl.createEl("button", { cls: "stinv-scan-photo" });
-    setIcon(none.createSpan(), this.selling ? "check" : "pencil");
-    none.createSpan({ text: this.selling ? t("Done") : t("It has no barcode") });
-    none.addEventListener("click", () => {
-      this.close();
-      if (!this.selling) this.plugin.openForm({});
-    });
+    if (!this.reading) {
+      const none = this.contentEl.createEl("button", { cls: "stinv-scan-photo" });
+      setIcon(none.createSpan(), this.selling ? "check" : "pencil");
+      none.createSpan({ text: this.selling ? t("Done") : t("It has no barcode") });
+      none.addEventListener("click", () => {
+        this.close();
+        if (!this.selling) this.plugin.openForm({});
+      });
+    }
 
     this.results = this.contentEl.createDiv("stinv-scan-results");
 
-    if (!this.selling) this.adding(into);
+    const adds = !this.selling && !this.reading;
+    if (adds) this.adding(into);
     new Setting(this.contentEl).setName(t("Only barcodes")).setDesc(t("Ignore QR codes.")).addToggle((t) =>
       t.setValue(settings.onlyBarcodes).onChange((v) => void this.plugin.save({ onlyBarcodes: v }))
     );
-    if (!this.selling) {
+    if (adds) {
       new Setting(this.contentEl).setName(t("Keep scanning")).setDesc(t("Stay open to count several things.")).addToggle((t) =>
         t.setValue(settings.keepScanning).onChange((v) => void this.plugin.save({ keepScanning: v }))
       );
@@ -100,7 +112,7 @@ export class ScanModal extends Modal {
           submit();
         });
       })
-      .addButton((b) => b.setButtonText(t("Add")).onClick(submit));
+      .addButton((b) => b.setButtonText(this.reading ? t("Use") : t("Add")).onClick(submit));
 
     void this.start(video, button);
   }
@@ -152,6 +164,7 @@ export class ScanModal extends Modal {
     if (this.changes) this.plugin.sync.offref(this.changes);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.contentEl.empty();
+    this.reading?.done(this.code);
   }
 
   private say(text: string): void {
@@ -222,6 +235,10 @@ export class ScanModal extends Modal {
   private async found(code: string, another?: true): Promise<void> {
     if (this.done) return;
     navigator.vibrate?.(40);
+    if (this.reading) {
+      this.code = code;
+      return this.close();
+    }
     this.frame.addClass("is-hit");
     window.setTimeout(() => this.frame.removeClass("is-hit"), 500);
     if (this.selling) {

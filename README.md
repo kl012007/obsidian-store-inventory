@@ -26,6 +26,8 @@ Needs Obsidian 1.11.4 or newer.
 
 Open the store with the icon on the left, or the command **Open your store**. Then **Scan** a barcode, or press **+** to type an item yourself. Things without a barcode are fine, and your own codes work as barcodes too.
 
+In the form, **Scan** next to the barcode fills in the number. With other devices connected, you choose whether to scan here or with one of them: its scanner opens, and what it scans goes into your form.
+
 On an item's page you can change its stock and prices. Items sold by weight or length, such as `kg` or `m`, can have amounts like 0.75. Change the stock there or in the form, not in the note's properties: the number there is worked out from what came in and what was sold.
 
 **Low stock at** is a number for each item. With that many or fewer left it says **Low stock**, and at zero **Out of stock**. The table **To reorder** lists both. The store's settings have a number that new items start with.

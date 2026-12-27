@@ -47,6 +47,13 @@ export interface Scan {
   stock?: number;
 }
 
+/** A barcode that another device asked for. `code` is there once that is over, and null if nothing was scanned. */
+interface Read {
+  k: string;
+  by: string;
+  code?: string | null;
+}
+
 const VERSION = 1;
 const BATCH = 10;
 const MAX_PHOTO = 3_000_000;
@@ -71,6 +78,8 @@ export class Peer {
   quiet = true;
   /** What stores it has. */
   stores: Offer[] = [];
+  /** Whether it can scan a barcode for a form on another device. Older versions can't. */
+  reads = false;
   /** The notes it had when it last listed them. */
   shown = new Set<string>();
   /** How often each note was sent back in this round, so two devices can never argue forever. */
@@ -117,6 +126,10 @@ export class Sync extends Events {
   private said = new Set<string>();
   /** Answers to the last scans, in case one is asked for twice. */
   private answers = new Map<string, Promise<Message>>();
+  /** Barcodes that forms here wait for, from the scanner of another device. Asked for again after a lost connection. */
+  private reads = new Map<string, { to: string; done: (code: string | null) => void }>();
+  /** The last barcode that another device asked for. */
+  private reading: Read | null = null;
 
   constructor(private app: App, private plugin: StorePlugin, private store: Store = plugin.store) {
     super();
@@ -236,7 +249,7 @@ export class Sync extends Events {
 
   /** `re` marks an answer. Everything else gets one, so it doesn't matter which device starts first or restarts. */
   private greet(peer: Peer, re: boolean): void {
-    this.send(peer, { t: "hello", v: VERSION, from: this.me, auto: this.plugin.settings.autoSync && this.store.syncs, re });
+    this.send(peer, { t: "hello", v: VERSION, from: this.me, auto: this.plugin.settings.autoSync && this.store.syncs, reads: true, re });
   }
 
   open(): void {
@@ -347,6 +360,7 @@ export class Sync extends Events {
     // A greeting that isn't an answer means it just started, even if it was known before.
     const first = peer.id !== m.from || m.re !== true;
     peer.id = m.from;
+    peer.reads = m.reads === true;
     this.names.set(m.from, peer.name);
     // LAN Link's demo device echoes everything, so it answers with this device's own id.
     const real = m.from !== this.me;
@@ -360,6 +374,7 @@ export class Sync extends Events {
       this.share(m.from);
       this.sendLabels(peer, m.from);
       for (const { to, msg } of this.asked.values()) if (to === m.from) this.send(peer, msg);
+      for (const [k, { to }] of this.reads) if (to === m.from) this.send(peer, { t: "read", k });
     }
     this.trigger("change");
   }
@@ -422,6 +437,16 @@ export class Sync extends Events {
         new Notice(t`Scan something for ${peer.name}`);
         this.sendScansTo(peer);
         return this.plugin.openScanner();
+      case "read":
+        return this.readFor(peer, m);
+      case "read-stop":
+        return this.stopReading(peer, m);
+      case "code": {
+        const read = this.reads.get(String(m.k));
+        if (read?.to !== peer.id) return;
+        this.reads.delete(String(m.k));
+        return read.done(toCode(m.code));
+      }
       case "open-order": {
         const offer = peer.stores.find((l) => l.id === m.into);
         if (offer) this.plugin.takeOrders(offer, peer.name);
@@ -653,7 +678,7 @@ export class Sync extends Events {
   }
 
   /** Connected devices to sync with. LAN Link's demo device is this one's own echo. */
-  private others(): Peer[] {
+  others(): Peer[] {
     return this.ready.filter((p) => p.id !== this.me);
   }
 
@@ -775,6 +800,51 @@ export class Sync extends Events {
     if (!peers.length) return this.syncNow();
     const sent = peers.filter((p) => this.send(p, { t: "open-scanner" }));
     if (sent.length) new Notice(t`Look at ${sent.map((p) => p.name).join(t(" and "))} to scan`);
+  }
+
+  /**
+   * Has another device scan one barcode for a form here. It isn't added or counted anywhere.
+   * `done` gets null if the scanner there was closed. Returns what calls it off.
+   */
+  readOn(peer: Peer, done: (code: string | null) => void): () => void {
+    const k = hash(`${this.me}${this.counter++}read${Date.now()}`);
+    const to = peer.id ?? "";
+    this.reads.set(k, { to, done });
+    this.send(peer, { t: "read", k }); // sent again when it reconnects, if this one gets lost
+    return () => {
+      const now = this.reads.delete(k) && this.ready.find((p) => p.id === to);
+      if (now) this.send(now, { t: "read-stop", k });
+    };
+  }
+
+  /** Scans one barcode for a form on another device. */
+  private readFor(peer: Peer, m: Message): void {
+    const { k } = m;
+    const by = peer.id;
+    if (!by || typeof k !== "string") return;
+    const last = this.reading;
+    if (last?.k === k && last.by === by) {
+      // It reconnected, as happens when a phone's camera app was open. The scanner may still be, too.
+      if (last.code !== undefined) this.send(peer, { t: "code", k, code: last.code });
+      return;
+    }
+    const mine: Read = { k, by };
+    const done = (code: string | null) => {
+      if (mine.code !== undefined) return;
+      mine.code = code;
+      const now = this.ready.find((p) => p.id === by);
+      const sent = !!now && this.send(now, { t: "code", k, code });
+      if (code) new Notice(sent ? t`Sent to ${peer.name}: ${code}` : t`Not connected to ${peer.name}. It gets the barcode when it is back.`);
+    };
+    this.plugin.openScanner(undefined, { title: t`Scan something for ${peer.name}`, done });
+    this.reading = mine;
+  }
+
+  private stopReading(peer: Peer, m: Message): void {
+    const { reading } = this;
+    if (!reading || reading.k !== m.k || reading.by !== peer.id || reading.code !== undefined) return;
+    reading.code = null;
+    this.plugin.closeScanner();
   }
 
   /** Adds something that was scanned, here or on the chosen device. */

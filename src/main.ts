@@ -11,7 +11,7 @@ import { GRID, Store } from "./store";
 import { StoreModal, SwitchModal } from "./store-modal";
 import { OrderModal } from "./order-modal";
 import { OrderCard, ORDERS, OrdersView } from "./orders";
-import { ScanModal, Selling } from "./scanner";
+import { Reading, ScanModal, Selling } from "./scanner";
 import { StoreSettingTab } from "./settings";
 import { Settings, readSettings } from "./settings-data";
 import { ORDER } from "./order";
@@ -362,10 +362,13 @@ export default class StorePlugin extends Plugin {
   }
 
   /** Only one at a time: the camera can't be shared. */
-  openScanner(selling?: Selling): void {
+  openScanner(selling?: Selling, reading?: Reading): void {
     this.scanner?.close();
-    this.scanner = new ScanModal(this, selling);
+    this.scanner = new ScanModal(this, selling, reading);
     this.scanner.open();
+  }
+  closeScanner(): void {
+    this.scanner?.close();
   }
 
   /** What this device is called on its orders. LAN Link knows the name that the user gave it. */

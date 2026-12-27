@@ -204,6 +204,7 @@ export class Device {
   current = "main";
   settings: Settings;
   openScanner = vi.fn();
+  closeScanner = vi.fn();
   openForm = vi.fn();
   takeOrders = vi.fn();
   private app: any;
@@ -237,7 +238,7 @@ export class Device {
     [this.store] = this.stores;
     const device = this;
     this.plugin = {
-      manifest: { id: "store-inventory" }, settings: this.settings, openScanner: this.openScanner, openForm: this.openForm, adding: false, stores: this.stores,
+      manifest: { id: "store-inventory" }, settings: this.settings, openScanner: this.openScanner, closeScanner: this.closeScanner, openForm: this.openForm, adding: false, stores: this.stores,
       get store() {
         return this.storeById(device.current);
       },

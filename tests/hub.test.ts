@@ -222,6 +222,87 @@ describe("scanning for the hub", () => {
   });
 });
 
+describe("scanning a barcode for a form on the hub", () => {
+  /** What the scanner's window was opened with. */
+  const opened = (d: Device) => d.openScanner.mock.lastCall?.[1] as { title: string; done(code: string | null): void };
+  const ask = async (k = 0) => {
+    const done = vi.fn();
+    const stop = hub.sync.readOn(hub.sync.others()[k], done);
+    await wait(500);
+    return { done, stop };
+  };
+
+  it("opens the scanner of that device only, and brings the number back without adding it", async () => {
+    const { done } = await ask();
+    expect(c.openScanner).not.toHaveBeenCalled();
+    opened(b).done(X);
+    await wait(500);
+    expect(done.mock.calls).toEqual([[X]]);
+    expect([hub.sync.scans, b.sync.scans, all().flatMap((d) => d.notes()), b.sync.target]).toEqual([[], [], [], null]);
+  });
+
+  it("says when nothing was scanned", async () => {
+    const { done } = await ask();
+    opened(b).done(null);
+    await wait(500);
+    expect(done.mock.calls).toEqual([[null]]);
+  });
+
+  it("brings the number back once after the connection was lost while the camera was open", async () => {
+    const { done } = await ask();
+    await connect(false);
+    opened(b).done(X);
+    await connect(true);
+    await connect(false);
+    await connect(true);
+    expect(done.mock.calls).toEqual([[X]]);
+    expect(b.openScanner).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the scanner there when the form is closed, unless it was done", async () => {
+    const first = await ask();
+    first.stop();
+    await wait(500);
+    expect(b.closeScanner).toHaveBeenCalledTimes(1);
+    opened(b).done(X);
+    await wait(500);
+    expect(first.done).not.toHaveBeenCalled();
+    const second = await ask();
+    opened(b).done(X);
+    await wait(500);
+    second.stop();
+    await wait(500);
+    expect(b.closeScanner).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the scanner there also after it reconnected", async () => {
+    const { stop } = await ask();
+    await connect(false);
+    await connect(true);
+    stop();
+    await wait(500);
+    expect(b.closeScanner).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes an answer only from the device that was asked, and only a barcode", async () => {
+    const { done } = await ask();
+    const { k } = links[0].sent.find(({ m }) => m.t === "read")!.m;
+    links[1].inject(1, { t: "code", k, code: Y });
+    await wait(500);
+    expect(done).not.toHaveBeenCalled();
+    links[0].inject(1, { t: "code", k, code: { evil: 1 } });
+    await wait(500);
+    expect(done.mock.calls).toEqual([[null]]);
+  });
+
+  it("knows which devices can do it", async () => {
+    expect(hub.sync.others().map((p) => p.reads)).toEqual([true, true]);
+    links[0].inject(1, { t: "hello", v: 1, from: b.sync.me, auto: true, re: true });
+    await wait(500);
+    expect(hub.sync.others().map((p) => p.reads)).toEqual([false, true]);
+  });
+});
+
 describe("labels", () => {
   const both = () => [hub, b].map((d) => d.sync.labelsOf(b.sync.me).list);
 

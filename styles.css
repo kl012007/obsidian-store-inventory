@@ -248,6 +248,16 @@ a.stinv-tile:focus-visible { outline: 2px solid var(--interactive-accent); outli
 .stinv-field input,
 .stinv-field textarea { width: 100%; }
 
+.stinv-field-scan { display: flex; gap: 6px; }
+
+.stinv-field-scan input { flex: 1; min-width: 0; }
+
+.modal .stinv-field-scan button { flex: none; gap: 6px; width: auto; }
+
+.stinv-field-scan button span { display: flex; }
+
+.is-phone .stinv-field-scan .stinv-field-scan-text { display: none; }
+
 .stinv-field-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 .stinv-field-hint:empty { display: none; }

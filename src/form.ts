@@ -1,4 +1,4 @@
-import { AbstractInputSuggest, App, Modal, Notice, Platform, TFile } from "obsidian";
+import { AbstractInputSuggest, App, Menu, Modal, Notice, Platform, setIcon, TFile } from "obsidian";
 import { fold, httpsUrl, toCode } from "./codes";
 import { shrink } from "./decode";
 import { DuplicateModal } from "./find-modal";
@@ -10,6 +10,7 @@ import { parseCount, parseMoney, typedCount, typedPrice } from "./money";
 import { parseRate } from "./order";
 import type { GoodsChange, Picture, Store } from "./store";
 import { storePicker } from "./store-modal";
+import type { Peer } from "./sync";
 import { rateFor, rateText } from "./vat";
 import { locale, t } from "./words";
 
@@ -47,6 +48,8 @@ export class FormModal extends Modal {
   private goods: Partial<Record<Typed, string>> = {};
   /** The barcode that was looked up last. */
   private asked = "";
+  /** The other device that scans the barcode right now. */
+  private scanning: { name: string; stop: () => void } | null = null;
   private saved = false;
   readonly file: TFile | null;
 
@@ -70,6 +73,7 @@ export class FormModal extends Modal {
   }
 
   onClose(): void {
+    this.stopScanning();
     this.release();
     this.contentEl.empty();
     this.then?.();
@@ -114,7 +118,9 @@ export class FormModal extends Modal {
 
     text(names, "title", t("Name"), { hint: t("Such as Olive oil 1 L") });
     const code = text(names, "barcode", t("Barcode"), { hint: t("Leave it empty if it has none") });
+    this.drawScan(code);
     this.hint = code.createDiv("stinv-field-hint");
+    if (this.scanning) this.hint.setText(t`Scan it on ${this.scanning.name}…`);
     if (this.plugin.settings.lookUp) this.inputs.get("barcode")?.addEventListener("change", () => void this.ask());
     this.drawPhotoBox();
 
@@ -152,6 +158,59 @@ export class FormModal extends Modal {
     go.addEventListener("click", () => void this.save(go));
     // Obsidian itself moves to the first button right after this.
     if (!Platform.isMobile && !item.title) window.setTimeout(() => this.inputs.get("title")?.focus());
+  }
+
+  /** The button next to the barcode. */
+  private drawScan(field: HTMLElement): void {
+    const row = field.createDiv("stinv-field-scan");
+    const input = this.inputs.get("barcode");
+    if (input) row.append(input);
+    const button = row.createEl("button", { type: "button", attr: { "aria-label": t("Scan a barcode") } });
+    setIcon(button.createSpan(), "scan-barcode");
+    button.createSpan({ cls: "stinv-field-scan-text", text: t("Scan") });
+    button.addEventListener("click", () => {
+      const peers = this.plugin.sync.others();
+      if (!peers.length) return this.scanHere();
+      const menu = new Menu();
+      menu.addItem((m) => m.setTitle(t("Scan here")).setIcon("scan-barcode").onClick(() => this.scanHere()));
+      for (const peer of peers) menu.addItem((m) => m.setTitle(t`Scan with ${peer.name}`).setIcon("smartphone").onClick(() => this.scanOn(peer)));
+      const { left, bottom } = button.getBoundingClientRect();
+      menu.showAtPosition({ x: left, y: bottom });
+    });
+  }
+
+  private scanHere(): void {
+    this.stopScanning();
+    this.plugin.openScanner(undefined, { title: t("Scan a barcode"), done: (code) => code && this.scanned(code) });
+  }
+
+  /** Opens the scanner of another device, which sends the number back to this form. */
+  private scanOn(peer: Peer): void {
+    const { name } = peer;
+    if (!peer.reads) return void new Notice(t`Update Store Inventory on ${name} to scan with it.`);
+    this.stopScanning();
+    const stop = this.plugin.sync.readOn(peer, (code) => {
+      this.scanning = null;
+      if (code) this.scanned(code);
+      else this.hint?.setText(t`Nothing was scanned on ${name}.`);
+    });
+    this.scanning = { name, stop };
+    this.hint?.setText(t`Scan it on ${name}…`);
+  }
+
+  private stopScanning(): void {
+    this.scanning?.stop();
+    this.scanning = null;
+    this.hint?.setText("");
+  }
+
+  /** As if it was typed, so that its name is looked up too. */
+  private scanned(code: string): void {
+    const input = this.inputs.get("barcode");
+    if (!input) return;
+    this.hint?.setText("");
+    input.value = code;
+    for (const type of ["input", "change"]) input.dispatchEvent(new Event(type));
   }
 
   /** Says which rate counts, also while the category is being typed. */
