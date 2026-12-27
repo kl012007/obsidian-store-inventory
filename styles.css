@@ -267,6 +267,9 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .metadata-containe
 body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { display: none; }
 
 /* Scanner */
+/* On a phone the window is a column, which would press the picture flat. */
+.stinv-scan .modal-content > * { flex: none; }
+
 .stinv-scan-frame {
   position: relative;
   overflow: hidden;
@@ -793,9 +796,9 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { di
 
 .stinv-order-steps { display: flex; align-items: center; }
 
-.stinv-order-steps input { width: 3.2em; text-align: center; }
+.stinv-order-line .stinv-order-steps input { width: 3.4em; min-width: 0; text-align: center; }
 
-.stinv-order-steps input.is-measured { width: 4.6em; }
+.stinv-order-line .stinv-order-steps input.is-measured { width: 4.8em; }
 
 .stinv-order-steps button.clickable-icon { width: 34px; height: 34px; }
 
@@ -887,3 +890,13 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { di
 .stinv-order-line input.stinv-order-price { padding-inline: 8px; }
 
 .is-phone .stinv-order .stinv-order-sums { width: 100%; }
+
+.stinv-export .stinv-pills + .setting-item,
+.stinv-export .stinv-export-about + .setting-item,
+.stinv-export button + .setting-item { margin-top: var(--size-4-2); }
+
+.is-phone .stinv-scan .setting-item:last-child .setting-item-control { flex-wrap: nowrap; }
+
+.is-phone .stinv-scan .setting-item:last-child input { flex: 1 1 auto; min-width: 0; }
+
+.is-phone .stinv-scan .setting-item:last-child button { flex: 0 0 auto; width: auto; min-width: 5em; }
