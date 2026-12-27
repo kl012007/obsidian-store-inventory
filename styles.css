@@ -933,3 +933,139 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { di
 .stinv-order-sums > .is-rate { padding-inline-start: var(--size-4-3); color: var(--text-faint); }
 
 .stinv-orders-rates { display: flex; flex-wrap: wrap; gap: 2px var(--size-4-4); width: 100%; color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+
+/* Charts of what was sold. Their colors are those of Kese, the money plugin, and are told apart by color-blind people too. */
+.stinv-charts {
+  --stinv-sold: #0a9e98;
+  --stinv-profit: #e5602f;
+  --stinv-cash: #2d5bd7;
+  --stinv-card-paid: #d99a00;
+  --stinv-transfer: #7a5bd0;
+  --stinv-other: #2f8f3a;
+  --stinv-due: #7c888d;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(max(260px, 34%), 100%), 1fr));
+  gap: var(--size-4-3);
+  max-width: 60em;
+  margin: var(--size-4-4) 0;
+}
+
+.theme-dark .stinv-charts {
+  --stinv-sold: #17a59f;
+  --stinv-profit: #e2683c;
+  --stinv-cash: #5a8bf0;
+  --stinv-card-paid: #c98d0c;
+  --stinv-transfer: #9a86ea;
+  --stinv-other: #36994a;
+  --stinv-due: #8b979b;
+}
+
+.stinv-chart-card { display: grid; align-content: start; gap: var(--size-4-3); min-width: 0; margin: 0; padding: var(--size-4-4); border: 1px solid var(--background-modifier-border); border-radius: 18px; background: var(--background-primary); }
+
+.stinv-chart-card.is-wide { grid-column: 1 / -1; }
+
+.stinv-chart-card figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--size-4-4); min-height: 28px; margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); text-align: start; }
+
+.stinv-chart-title { color: var(--text-normal); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+
+.stinv-chart-card figcaption button { margin-inline-start: auto; }
+
+.stinv-chart-legend { display: flex; gap: var(--size-4-3); }
+
+.stinv-chart-legend > span,
+.stinv-chart-tip > span { display: flex; align-items: center; gap: 6px; }
+
+.stinv-chart-legend i,
+.stinv-parts-list i { flex: none; width: 9px; height: 9px; border-radius: 3px; }
+
+.stinv-charts i.is-sold { background: var(--stinv-sold); }
+
+.stinv-charts i.is-profit { background: var(--stinv-profit); }
+
+.stinv-chart { position: relative; height: 190px; border-radius: var(--radius-s); touch-action: pan-y; }
+
+.stinv-chart:focus { outline: none; }
+
+.stinv-chart:focus-visible { outline: 2px solid var(--background-modifier-border-focus); outline-offset: 4px; }
+
+.stinv-chart svg { position: absolute; inset: 0; overflow: visible; }
+
+.stinv-chart-axis { fill: var(--text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+.stinv-chart-axis.is-now { fill: var(--text-normal); font-weight: var(--font-semibold); }
+
+.stinv-chart-grid { stroke: var(--background-modifier-border); }
+
+.stinv-chart-base { stroke: var(--background-modifier-border-hover); }
+
+.stinv-chart-column { transition: opacity 0.12s; }
+
+.stinv-chart-column.is-dim { opacity: 0.4; }
+
+.stinv-chart-column .is-sold { fill: var(--stinv-sold); }
+
+.stinv-chart-column .is-profit { fill: var(--stinv-profit); }
+
+.stinv-chart-tip { position: absolute; z-index: 1; display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--background-modifier-border); border-radius: 11px; background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%); }
+
+.stinv-chart-tip b { color: var(--text-normal); font-weight: var(--font-semibold); }
+
+.stinv-chart-tip i { flex: none; width: 12px; height: 3px; border-radius: 2px; }
+
+.stinv-chart-scroll { overflow-x: auto; }
+
+.stinv-chart-scroll table { width: 100%; margin: 0; border-collapse: collapse; font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+
+.stinv-chart-scroll :is(th, td) { padding: 6px 10px; border: 0; border-bottom: 1px solid var(--background-modifier-border); background: none; font-weight: var(--font-normal); text-align: end; white-space: nowrap; }
+
+.stinv-chart-scroll :is(th, td):first-child { padding-inline-start: 0; text-align: start; }
+
+.stinv-chart-scroll thead th { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+.stinv-charts .stinv-seller { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; justify-content: stretch; gap: 4px; width: 100%; height: auto; padding: 0; border: 0; border-radius: var(--radius-s); background: none; box-shadow: none; color: inherit; font-size: var(--font-ui-small); text-align: start; white-space: normal; }
+
+.stinv-charts button.stinv-seller { cursor: pointer; }
+
+.stinv-charts button.stinv-seller:hover .stinv-seller-name { text-decoration: underline; }
+
+.stinv-seller-text { display: flex; align-items: baseline; justify-content: space-between; gap: var(--size-4-3); }
+
+.stinv-seller-name { min-width: 0; overflow-wrap: anywhere; }
+
+.stinv-seller-total { flex: none; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+
+.stinv-meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--stinv-sold) 18%, var(--background-primary)); }
+
+.stinv-meter > div { min-width: 4px; height: 100%; border-radius: 4px; background: var(--stinv-sold); }
+
+.stinv-parts { display: flex; gap: 2px; height: 8px; overflow: hidden; border-radius: 4px; }
+
+.stinv-parts > div { flex-basis: 0; min-width: 3px; }
+
+.stinv-parts-list { display: grid; gap: 8px; font-size: var(--font-ui-small); }
+
+.stinv-parts-list > div { display: flex; align-items: center; gap: 8px; }
+
+.stinv-parts-list .stinv-seller-total { margin-inline-start: auto; }
+
+.stinv-charts .is-cash { background: var(--stinv-cash); }
+
+.stinv-charts .is-card { background: var(--stinv-card-paid); }
+
+.stinv-charts .is-transfer { background: var(--stinv-transfer); }
+
+.stinv-charts .is-other { background: var(--stinv-other); }
+
+.stinv-charts .is-due { background: var(--stinv-due); }
+
+.is-phone .stinv-chart-card { padding: var(--size-4-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .stinv-chart-column { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .stinv-charts i,
+  .stinv-parts > div,
+  .stinv-meter > div { forced-color-adjust: none; }
+}

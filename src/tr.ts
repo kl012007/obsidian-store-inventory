@@ -33,6 +33,18 @@ export const TR: Record<string, string> = {
   "“{0}” isn't a price": "“{0}” bir fiyat değil",
   "{0} sold": "{0} satıldı",
   "{0} profit on each": "Birim kâr {0}",
+  // charts.ts
+  "Sales by hour": "Saatlere göre satış",
+  "Sales by day": "Günlere göre satış",
+  "Sales by month": "Aylara göre satış",
+  "Sales by year": "Yıllara göre satış",
+  "Sold||for how much": "Satış",
+  "no currency": "para birimi yok",
+  "Show as a table": "Tablo olarak göster",
+  "When": "Zaman",
+  "Best sellers": "En çok satanlar",
+  "{0} other item{1}: {2}": "Diğer {0} ürün: {2}",
+  "How it was paid": "Nasıl ödendi",
   // export-modal.ts
   "Export": "Dışa aktar",
   "Saved": "Kayıtlı",

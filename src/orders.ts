@@ -2,6 +2,7 @@ import { ItemView, MarkdownRenderChild, Notice, setIcon, TFile, WorkspaceLeaf } 
 import type { Store } from "./store";
 import type StorePlugin from "./main";
 import { cents, inPeriod, METHOD, METHODS, numberOf, Order, Period, PERIODS, Report, reportOf, stateOf, sumsOf } from "./order";
+import { SalesCharts } from "./charts";
 import { orderHas, ordersFile } from "./order-file";
 import { day, money, showCount } from "./money";
 import { safeName } from "./sync-core";
@@ -84,6 +85,7 @@ export class OrdersView extends ItemView {
   private query = "";
   private queued = 0;
   private stats!: HTMLElement;
+  private charts!: SalesCharts;
   private list!: HTMLElement;
   private top!: HTMLElement;
   private drawnTop = "";
@@ -111,6 +113,10 @@ export class OrdersView extends ItemView {
     el.addClass("stinv-hub", "stinv-orders");
     this.top = el.createDiv();
     this.stats = el.createDiv("stinv-orders-stats");
+    this.charts = new SalesCharts(el.createDiv(), (id) => {
+      const item = this.store.notes().get(id) ?? this.store.byCode(id);
+      return item ? () => void this.plugin.openItem(item, "tab") : null;
+    });
     this.list = el.createDiv("stinv-orders-list");
     this.registerEvent(this.app.metadataCache.on("changed", () => this.later()));
     this.registerEvent(this.app.metadataCache.on("deleted", () => this.later()));
@@ -121,6 +127,7 @@ export class OrdersView extends ItemView {
   }
   async onClose(): Promise<void> {
     window.clearTimeout(this.queued);
+    this.charts.stop();
   }
 
   private later(): void {
@@ -143,6 +150,7 @@ export class OrdersView extends ItemView {
     this.list.empty();
     const orders = this.chosen(store);
     this.drawStats(orders.map((o) => o.order), store);
+    this.charts.update(orders.map((o) => o.order), this.period);
     let last = "";
     for (const { file, order } of orders.slice(0, MOST)) {
       const date = order.date.slice(0, 10);

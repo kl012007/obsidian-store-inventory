@@ -37,6 +37,18 @@ export function money(price: number, currency: string | undefined, language: str
   return `${price}${currency ? ` ${currency}` : ""}`;
 }
 
+/** For an axis: "₺500", "₺20K". */
+export function moneyShort(price: number, currency: string | undefined, language: string): string {
+  if (Math.abs(price) < 10_000) return money(price, currency, language);
+  const short = { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 } as const;
+  try {
+    if (currency) return new Intl.NumberFormat(language, { ...short, style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(price);
+  } catch {
+    // Not a currency that this device knows.
+  }
+  return `${new Intl.NumberFormat(language, short).format(price)}${currency ? ` ${currency}` : ""}`;
+}
+
 /** As it is typed into a field. */
 export const typedPrice = (n: number, language: string): string => new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
 

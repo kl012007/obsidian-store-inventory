@@ -42,7 +42,7 @@ On an item's page you can change its stock and prices. Items sold by weight or l
 
 Press **New order**, then scan or search for what you sell. You can change the quantity and price of each. To split a payment, type the first part, such as 10 in cash, and tap **Card** to put the rest there. If you type more cash than the total, it says how much to give back. An order can also stay unpaid, or partly paid.
 
-The pencil on an order changes or cancels it. **Orders** lists them for today, a week, a month or everything, with payments, VAT and profit, and exports them to Excel. Each order is also a note.
+The pencil on an order changes or cancels it. **Orders** lists them for today, a week, a month or everything, with payments, VAT and profit, and exports them to Excel. Charts above the list show what was sold and earned over that time, the best sellers and how it was paid. They follow the search too, so typing the name of an item, customer or device shows only those orders. Each order is also a note.
 
 This is a record for yourself. It isn't a cash register and doesn't make legal invoices.
 
