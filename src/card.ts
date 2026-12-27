@@ -16,6 +16,8 @@ export class ItemCard extends MarkdownRenderChild {
     super(el);
   }
 
+  private typing = false;
+
   onload(): void {
     const { metadataCache, vault } = this.plugin.app;
     this.registerEvent(metadataCache.on("changed", (f) => f === this.file && this.draw()));
@@ -29,6 +31,7 @@ export class ItemCard extends MarkdownRenderChild {
   }
 
   private draw(): void {
+    if (this.typing) return; // it is drawn as soon as that is done
     const store = this.plugin.storeOf(this.file);
     const p = store.props(this.file) ?? {};
     const i = lookOf(store, this.file);
@@ -37,6 +40,8 @@ export class ItemCard extends MarkdownRenderChild {
     this.drawn = now;
 
     const el = this.containerEl;
+    // Going from one field to the next, the first one is saved, and that draws everything again.
+    const at = el.contains(el.doc.activeElement) ? el.doc.activeElement?.getAttribute("aria-label") : null;
     el.empty();
     const card = el.createDiv(`stinv-card is-${i.level}`);
     card.lang = locale();
@@ -50,6 +55,11 @@ export class ItemCard extends MarkdownRenderChild {
     const facts = [textIn(p.barcode), p.sku ? t`Stock code ${textIn(p.sku) ?? ""}` : "", placeOf(p), textIn(p.supplier)];
     main.createDiv({ cls: "stinv-card-facts", text: facts.filter(Boolean).join(" · ") });
     this.goods(card.createDiv("stinv-goods-wide"), p);
+    if (at) {
+      const field = [...el.querySelectorAll<HTMLElement>("input, button")].find((f) => f.getAttribute("aria-label") === at);
+      field?.focus({ preventScroll: true });
+      if (field?.instanceOf(HTMLInputElement)) field.select();
+    }
   }
 
   /** How many there are and what one costs. */
@@ -65,16 +75,24 @@ export class ItemCard extends MarkdownRenderChild {
       return c.createDiv("stinv-goods-value");
     };
     const save = (change: GoodsChange) => void store.saveGoods(this.file, change).catch((e) => new Notice(t`Couldn't save it: ${(e as Error).message}`));
-    const field = (parent: HTMLElement, name: string, value: string, placeholder: string, changed: (typed: string) => void) => {
-      const input = parent.createEl("input", { type: "text", value, placeholder, attr: { "aria-label": name } });
-      input.inputMode = "decimal";
-      input.addEventListener("change", () => changed(input.value.trim()));
-      input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
-      return input;
-    };
     const again = () => {
       this.drawn = "";
       this.draw();
+    };
+    const field = (parent: HTMLElement, name: string, value: string, placeholder: string, changed: (typed: string) => void) => {
+      const input = parent.createEl("input", { type: "text", value, placeholder, attr: { "aria-label": name } });
+      input.inputMode = "decimal";
+      input.addEventListener("focus", () => input.select());
+      input.addEventListener("input", () => (this.typing = true));
+      input.addEventListener("change", () => changed(input.value.trim()));
+      input.addEventListener("blur", () => {
+        if (!this.typing) return;
+        this.typing = false;
+        // Also if it means the same as before, such as 4,95 and 4.95.
+        window.setTimeout(again, 300);
+      });
+      input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
+      return input;
     };
     const number = (typed: string, then: (n: number | null) => void) => {
       const n = typed ? parseCount(typed, language) : null;
@@ -89,7 +107,7 @@ export class ItemCard extends MarkdownRenderChild {
     const step = (icon: string, label: string, by: number) => {
       const b = stock.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
       setIcon(b, icon);
-      b.addEventListener("click", () => save({ stock: g.stock + by }));
+      b.addEventListener("click", () => void store.addMore(this.file, by).catch((e) => new Notice(t`Couldn't save it: ${(e as Error).message}`)));
     };
     step("minus", t("One less in stock"), -1);
     field(stock, t("In stock"), typedCount(g.stock, language), "0", (typed) => number(typed, (n) => (n === null ? again() : save({ stock: n }))));

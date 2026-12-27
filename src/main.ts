@@ -1,4 +1,4 @@
-import { FuzzySuggestModal, Notice, PaneType, Platform, Plugin, TFile, TFolder } from "obsidian";
+import { FuzzySuggestModal, MarkdownView, Notice, PaneType, Platform, Plugin, TFile, TFolder } from "obsidian";
 import { ItemCard } from "./card";
 import { ExportModal, SavedExportModal } from "./export-modal";
 import { FindModal } from "./find-modal";
@@ -22,6 +22,8 @@ import { type Language, speak, t } from "./words";
 
 export default class StorePlugin extends Plugin {
   private ribbon?: HTMLElement;
+  /** Tells this one from the one that was here before an update. */
+  readonly born = crypto.randomUUID();
   settings!: Settings;
   /** Everything in one store stays out of the others. The first is always there. */
   stores: Store[] = [];
@@ -51,6 +53,7 @@ export default class StorePlugin extends Plugin {
 
     this.registerMarkdownCodeBlockProcessor(BLOCK, (_, el, ctx) => {
       const file = this.app.vault.getFileByPath(ctx.sourcePath);
+      el.dataset.stinv = this.born;
       if (file) ctx.addChild(this.storeOf(file).props(file)?.type === ORDER ? new OrderCard(el, file, this) : new ItemCard(el, file, this));
     });
 
@@ -62,6 +65,7 @@ export default class StorePlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       this.syncs.forEach((s) => s.attach());
+      void this.renew();
       const { vault, metadataCache } = this.app;
       this.registerEvent(metadataCache.on("changed", (file) => {
         const store = this.owner(file);
@@ -144,6 +148,21 @@ export default class StorePlugin extends Plugin {
     this.addNoteCommand("template", t("Add a template to this item"), (file) =>
       new TemplateModal(this, (name) => void this.storeOf(file).useTemplate(file, name), this.storeOf(file)).open()
     );
+  }
+
+  /** What stayed open while the plugin was updated still belongs to the old one, and would show old stock. */
+  private async renew(): Promise<void> {
+    for (const leaf of this.app.workspace.getLeavesOfType("bases")) {
+      const old = leaf.view.containerEl.querySelector<HTMLElement>(".stinv-grid[data-stinv]");
+      if (!old || old.dataset.stinv === this.born) continue;
+      const state = leaf.getViewState();
+      await leaf.setViewState({ type: "empty" });
+      await leaf.setViewState(state);
+    }
+    for (const { view } of this.app.workspace.getLeavesOfType("markdown")) {
+      const old = view.containerEl.querySelector<HTMLElement>(".markdown-reading-view [data-stinv]");
+      if (old && old.dataset.stinv !== this.born && view instanceof MarkdownView) view.previewMode.rerender(true);
+    }
   }
 
   async speak(language: Language): Promise<void> {

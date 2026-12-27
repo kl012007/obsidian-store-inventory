@@ -20,6 +20,7 @@ export class GridView extends BasesView {
     super(controller);
     this.store = plugin.store;
     this.root = parent.createDiv("stinv-grid");
+    this.root.dataset.stinv = plugin.born;
     const again = () => this.data && this.root.isConnected && this.onDataUpdated();
     this.registerEvent(plugin.sync.on("change", () => this.names !== this.drawnNames && again()));
     this.registerEvent(plugin.sync.on("language", () => {

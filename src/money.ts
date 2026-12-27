@@ -38,7 +38,7 @@ export function money(price: number, currency: string | undefined, language: str
 }
 
 /** As it is typed into a field. */
-export const typedPrice = (n: number, language: string): string => new Intl.NumberFormat(language, { useGrouping: false, maximumFractionDigits: 2 }).format(n);
+export const typedPrice = (n: number, language: string): string => new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
 
 export function day(iso: string, language: string): string {
   const d = new Date(`${iso}T12:00:00`);

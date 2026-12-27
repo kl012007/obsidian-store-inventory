@@ -27,6 +27,7 @@ describe("lists from elsewhere", () => {
     const [a] = items("x.csv", 'Product name,Vendor,UPC,Qty,Reorder level,Cost,Retail price,SKU,Comments\nTea,Ada,036000291452,"1,200",5,$1.50,$2.99,TEA-1,Fragile\n');
     expect(a).toMatchObject({ notes: "Fragile", props: { title: "Tea", supplier: "Ada", barcode: "0036000291452", received: 1200, minStock: 5, buyPrice: 1.5, sellPrice: 2.99, sku: "TEA-1" } });
   });
+  it("takes a type of product for its category", () => expect(items("x.csv", "Name,Type\nTea,Drinks\n")[0].props).toEqual({ title: "Tea", category: "Drinks" }));
   it("a bare list of barcodes, or of names", () => {
     expect(items("Pasted.txt", `${X}\n869 0504 000006\n036000291452\nTea\n`).map((i) => i.props.barcode ?? i.props.title)).toEqual([X, X, "0036000291452", "Tea"]);
     expect(items("Pasted.txt", "Tea\nSugar\n").map((i) => i.props.title)).toEqual(["Tea", "Sugar"]);

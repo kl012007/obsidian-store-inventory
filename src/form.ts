@@ -110,7 +110,7 @@ export class FormModal extends Modal {
       field(parent, key, name, item[key] ?? "", (v) => (item[key] = v || undefined), more);
     const used = (key: string, ideas: string[] = []) => () => [...new Set([...store.valuesOf(key), ...ideas])];
 
-    text(names, "title", t("Name"), { hint: t("Such as Olive oil 1 l") });
+    text(names, "title", t("Name"), { hint: t("Such as Olive oil 1 L") });
     const code = text(names, "barcode", t("Barcode"), { hint: t("Leave it empty if it has none") });
     this.hint = code.createDiv("stinv-field-hint");
     if (this.plugin.settings.lookUp) this.inputs.get("barcode")?.addEventListener("change", () => void this.ask());
@@ -146,7 +146,8 @@ export class FormModal extends Modal {
     const foot = el.createDiv("stinv-form-foot");
     const go = foot.createEl("button", { cls: "mod-cta", text: file ? t("Save") : t("Add the item") });
     go.addEventListener("click", () => void this.save(go));
-    if (!Platform.isMobile && !item.title) this.inputs.get("title")?.focus();
+    // Obsidian itself moves to the first button right after this.
+    if (!Platform.isMobile && !item.title) window.setTimeout(() => this.inputs.get("title")?.focus());
   }
 
   private drawPhotoBox(): void {

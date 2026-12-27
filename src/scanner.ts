@@ -93,7 +93,6 @@ export class ScanModal extends Modal {
     new Setting(this.contentEl)
       .addText((field) => {
         field.setPlaceholder(t("Or type the number")).onChange((v) => (typed = v));
-        
         field.inputEl.addEventListener("keydown", (e) => {
           if (e.key !== "Enter") return;
           // Or the same key press also reaches the first button of the window that opens next.

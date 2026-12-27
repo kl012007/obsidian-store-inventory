@@ -120,15 +120,13 @@ a.stinv-tile:focus-visible { outline: 2px solid var(--interactive-accent); outli
   background: #fff;
 }
 
-.stinv-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.stinv-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 .stinv-photo.is-blank { background: hsl(var(--stinv-tint) 38% 88%); color: hsl(var(--stinv-tint) 42% 32%); font-weight: var(--font-semibold); }
 
 .theme-dark .stinv-photo.is-blank { background: hsl(var(--stinv-tint) 24% 24%); color: hsl(var(--stinv-tint) 45% 78%); }
 
-.stinv-tile .stinv-photo { aspect-ratio: 4 / 3; font-size: 2em; }
-
-.stinv-tile .stinv-photo img { inset: 6%; width: 88%; height: 88%; }
+.stinv-tile .stinv-photo { aspect-ratio: 6 / 5; font-size: 2em; }
 
 .stinv-flag {
   position: absolute;
@@ -182,6 +180,8 @@ a.stinv-tile:focus-visible { outline: 2px solid var(--interactive-accent); outli
 
 /* Card at the top of a note */
 .stinv-card { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--size-4-4); padding: var(--size-4-2) 0 var(--size-4-4); }
+
+.stinv-card > .stinv-photo img { object-fit: contain; }
 
 .stinv-card > .stinv-photo { width: 112px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); font-size: 2em; }
 
@@ -626,7 +626,7 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { di
 
 .stinv-pills + .stinv-export-about { margin-top: var(--size-4-2); }
 
-.stinv-export .setting-item { border-top: 0; padding: var(--size-4-2) 0; }
+.modal.stinv-export .modal-content .setting-item { border-top: 0; padding: var(--size-4-2) 0; }
 
 .stinv-export-filter {
   display: flex;
@@ -795,6 +795,8 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { di
 
 .stinv-order-steps input { width: 3.2em; text-align: center; }
 
+.stinv-order-steps input.is-measured { width: 4.6em; }
+
 .stinv-order-steps button.clickable-icon { width: 34px; height: 34px; }
 
 .stinv-order-line input.stinv-order-price { width: 100%; text-align: end; }
@@ -852,7 +854,8 @@ body.stinv-tidy-pages .markdown-preview-view:has(.stinv-card) .inline-title { di
 
 .stinv-orders input.stinv-orders-find { width: 100%; max-width: 26em; margin-top: var(--size-4-3); }
 
-.stinv-orders-list { max-width: 60em; }
+.stinv-orders-list,
+.stinv-orders .stinv-hub-head { max-width: 60em; }
 
 .stinv-orders-day { margin: var(--size-4-4) 0 var(--size-4-1); color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
 

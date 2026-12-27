@@ -145,12 +145,12 @@ const number = (s: string): number => (s.trim() ? Number(s.trim().replace(",", "
 
 const ORDER = [NOTE, "title", "barcode", "sku", "category", "brand", "supplier", "unit", "location", "stock", "minStock", "sellPrice", "buyPrice", "vat", "photo", "url", "added"];
 /** What only this plugin needs, or what is the same on all of them. */
-const HIDDEN = ["received", "soldAs", "itemId", "type"];
+const HIDDEN = ["received", "soldAs", "itemId"];
 
 /** Every property that is used by at least one of them, in a sensible order. */
 export function columnsOf(entries: Entry[]): string[] {
   const found = new Set<string>([NOTE]);
-  for (const e of entries) for (const [k, v] of Object.entries(e.props)) if (v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) found.add(k);
+  for (const e of entries) for (const [k, v] of Object.entries(e.props)) if (k !== "type" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) found.add(k);
   const known = ORDER.filter((k) => found.has(k));
   return [...known, ...[...found].filter((k) => !ORDER.includes(k) && !HIDDEN.includes(k)).sort(), ...HIDDEN.filter((k) => found.has(k)), TEXT];
 }
@@ -159,7 +159,7 @@ export function columnsOf(entries: Entry[]): string[] {
 export const usualColumns = (all: string[]): string[] => all.filter((c) => ![TEXT, NOTE, ...HIDDEN].includes(c));
 
 const LABELS: Record<string, string> = {
-  title: "Name", sku: "Stock code", stock: "In stock", minStock: "Low stock at", received: "Ever received", vat: "VAT %", type: "Type", soldAs: "Sold as", itemId: "Item ID", url: "Link", [NOTE]: "Note name", [TEXT]: "Text",
+  title: "Name", sku: "Stock code", stock: "In stock", minStock: "Low stock at", received: "Ever received", vat: "VAT %", soldAs: "Sold as", itemId: "Item ID", url: "Link", [NOTE]: "Note name", [TEXT]: "Text",
 };
 export function columnLabel(id: string): string {
   if (LABELS[id]) return t(LABELS[id]);

@@ -38,7 +38,9 @@ export function drawPhoto(parent: HTMLElement, title: string, photo: string | nu
   const letters = () => {
     el.setCssProps({ "--stinv-tint": String(tint(title)) });
     el.addClass("is-blank");
-    const [a = "", b = ""] = title.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const all = title.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    // The "1" of "Rice 1 kg" says little.
+    const [a = "", b = ""] = [all[0], ...all.slice(1).filter((w) => !/\p{N}/u.test(w) && w.length > 2)].filter(Boolean);
     el.createSpan({ text: ((a.match(/./u)?.[0] ?? "") + (b.match(/./u)?.[0] ?? "")).toLocaleUpperCase(locale()) });
   };
   if (!photo) letters();

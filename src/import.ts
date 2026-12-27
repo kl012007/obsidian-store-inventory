@@ -72,7 +72,7 @@ const NAMES: Record<string, string> = Object.fromEntries([
 ]);
 
 /** Only what is worked out from the others. */
-const NOISE = /^(ever received|received|sold as|type|added|note name|id)$/;
+const NOISE = /^(ever received|received|sold as|added|note name|id)$/;
 
 // Opening a file
 
@@ -156,7 +156,7 @@ function notesToSheet(notes: { path: string; text: string }[]): Sheet[] {
   const rows = notes.flatMap(({ path, text }): Props[] => {
     try {
       const { props, body } = splitNote(text);
-      return props.type === ITEM ? [{ title: path.split("/").pop()?.replace(/\.md$/i, ""), ...props, text: body }] : [];
+      return props.type === ITEM ? [{ title: path.split("/").pop()?.replace(/\.md$/i, ""), ...props, type: undefined, text: body }] : [];
     } catch {
       return []; // a mistake in its properties
     }

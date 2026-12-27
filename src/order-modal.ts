@@ -274,6 +274,7 @@ export class OrderModal extends Modal {
         set(n);
       });
       box.addEventListener("focus", () => box.select());
+      box.toggleClass("is-measured", isMeasured(line.unit));
       if (line.unit) steps.createSpan({ cls: "stinv-order-unit", text: line.unit });
       step("plus", t`One more ${line.title}`, 1);
       const price = row.createEl("input", { type: "text", cls: "stinv-order-price", placeholder: t("Price"), value: line.text, attr: { "aria-label": t`Price of one ${line.title}` } });

@@ -73,7 +73,7 @@ describe("Turkish", () => {
     LANGUAGES[""], ...["shelf", "column", "row", "box", "room"].flatMap((l) => [l, l[0].toUpperCase() + l.slice(1)]),
     // Folders, views and columns.
     "Items", "Orders", "Photos", "Templates", "Exports", "By category", "Table", "Not paid", "Order", "Sold||items", "VAT", "Status", "Sold on", "Name", "In stock", "Bank transfer", "Date", "Customer", "Total", "Card",
-    "Stock code", "Ever received", "Type", "Sold as", "Item ID", "Link", "Note name", "Text", "Low stock at", "VAT %",
+    "Stock code", "Ever received", "Sold as", "Item ID", "Link", "Note name", "Text", "Low stock at", "VAT %",
   ];
   const all = new Set([...code.flatMap(said), ...lists]);
 
@@ -96,7 +96,7 @@ describe("Turkish", () => {
   });
   it("says every property and view", () => {
     speak("tr");
-    const e: Entry = { path: "", name: "", props: Object.fromEntries(["title", "barcode", "sku", "category", "brand", "supplier", "unit", "location", "stock", "minStock", "sellPrice", "buyPrice", "vat", "photo", "url", "added", "received", "soldAs", "itemId", "type"].map((k) => [k, 1])) };
+    const e: Entry = { path: "", name: "", props: Object.fromEntries(["title", "barcode", "sku", "category", "brand", "supplier", "unit", "location", "stock", "minStock", "sellPrice", "buyPrice", "vat", "photo", "url", "added", "received", "soldAs", "itemId"].map((k) => [k, 1])) };
     const labels = columnsOf([e]).map((c) => [columnLabel(c), inEnglish(columnLabel(c))]);
     expect(labels.filter(([tr, en]) => tr === en)).toEqual([]);
     for (const text of [itemsBase("X"), ordersBase("X")]) {
