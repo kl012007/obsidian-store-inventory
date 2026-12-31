@@ -498,7 +498,7 @@ export const TR: Record<string, string> = {
   "On {0}. Add it to have it here too.": "Şu cihazda: {0}. Burada da olması için ekleyin.",
   "New notes start from it. You can use {0}.": "Yeni notlar bu şablonla başlar. Şunları kullanabilirsiniz: {0}.",
   "Connected to {0}.": "Bağlı: {0}.",
-  "Connected to {0}, but Store Inventory isn't running there.": "{0} bağlı, ama orada Store Inventory çalışmıyor.",
+  "Connected to {0}, but Store Inventory isn't running there or can't use this device.": "{0} bağlı, ama orada Store Inventory çalışmıyor veya bu cihazı kullanamıyor.",
   // store-modal.ts
   "It gets its own items, orders, prices and templates. Nothing is mixed with your other stores.": "Ürünleri, siparişleri, fiyatları ve şablonları ayrı olur. Diğer mağazalarınıza hiçbir şey karışmaz.",
   "Such as Depot": "Örneğin Depo",

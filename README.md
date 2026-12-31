@@ -70,7 +70,7 @@ Import reads Excel (`.xlsx`), CSV, SQLite, JSON and zips of notes. It recognises
 
 ![The store, the scanner and an order on a phone screen](docs/phone.png)
 
-Install [LAN Link](https://github.com/kl012007/obsidian-lan-link) 1.0.0 or newer on each device too and connect them. Every device needs Store Inventory 1.2 or newer for this. Items, orders and the store's settings are then kept the same, and every device can take orders, also while it is away. If two devices change the settings of a store while they are apart, the later change stays. Deletions are only followed if you turn on **Sync deletions**, and go to the trash.
+Install [LAN Link](https://github.com/kl012007/obsidian-lan-link) 1.0.0 or newer on each device too. Then tap **Connect** next to **LAN Link** in the settings of Store Inventory, show the code on one device and scan it on the other. With LAN Link 1.1.0 or newer, a device that you connect like this is only for Store Inventory. If you connect in LAN Link instead, turn on Store Inventory there, on both devices. Every device needs Store Inventory 1.2 or newer for this. Items, orders and the store's settings are then kept the same, and every device can take orders, also while it is away. If two devices change the settings of a store while they are apart, the later change stays. Deletions are only followed if you turn on **Sync deletions**, and go to the trash.
 
 **Scan hub** uses several phones as scanners for one store. It shows what each one scanned and which barcodes are new, and can write labels such as shelf or column on everything that is scanned.
 

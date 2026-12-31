@@ -1,6 +1,6 @@
 {
   "name": "obsidian-store-inventory",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -12,7 +12,7 @@
     "fflate": "^0.8.3",
     "happy-dom": "^21.0.4",
     "obsidian": "^1.16.0",
-    "obsidian-lan-link": "github:kl012007/obsidian-lan-link#93c69e3d1cbcd380fc9c52d552cc7129929603b3",
+    "obsidian-lan-link": "github:kl012007/obsidian-lan-link#0b45a550ebf092d8690d886926b329b9c9408cab",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "zxing-wasm": "^3.1.9"
